@@ -31,7 +31,7 @@ $('characterAddSelected').addEventListener('click',async()=>{const chosen=entrie
 $('characterAddParts').addEventListener('click',async()=>{const chosen=entries.filter(x=>x.checked);if(!chosen.length){toast('Tick one or more characters first');return}const items=[];chosen.forEach((ch,ci)=>{const parts=ch.parts||[];const targetW=220,scale=targetW/(parts[0]?.sourceWidth||300),baseX=30+(ci%3)*300,baseY=45+Math.floor(ci/3)*300;parts.forEach(p=>items.push({dataUrl:p.dataUrl,name:ch.name+' · '+p.name,x:baseX+(p.x-(p.sourceWidth||300)/2)*scale+targetW/2,y:baseY+p.y*scale,width:p.width*scale,height:p.height*scale}))});if(!items.length){toast('Use Edit parts to cut out the head, arms, hands, torso and legs first');return}await window.frameStudioInsertImages?.(items);toast(items.length+' independent body parts added. Select and transform each part separately.')});
 $('characterSelectAll').addEventListener('click',()=>{entries.forEach(x=>x.checked=true);save();renderCards()});
 $('characterClearSelection').addEventListener('click',()=>{entries.forEach(x=>x.checked=false);save();renderCards()});
-$('characterModeToggle').addEventListener('click',()=>{if(mode==='character'){mode='part';$('characterModeLabel').textContent='PART CUT-OUT · Trace around one body part';$('characterAddCrop').disabled=true;$('characterAddPart').disabled=false}else{$('characterBackToSheet').click()}points=[];drag=null;drawSource()});
+
 function toast(s){const t=$('toast');if(t){t.textContent=s;t.style.opacity=1;clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.opacity=0,2200)}}
 $('characterStorageNote').textContent='Saved in this browser · '+entries.length+' character(s)';
 window.addEventListener('resize',()=>{if(modal.classList.contains('open')&&sheet)fitCanvas()});
