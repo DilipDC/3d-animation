@@ -28,3 +28,16 @@ services:
     envVars:
       - key: VITE_API_BASE
         value: https://dilip-frame-studio-api-v2.onrender.com
+  - type: web
+    name: dilip-animation-mcp
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./animation-mcp/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: MCP_TRANSPORT
+        value: http
+      - key: ANIMATION_MCP_DATA_DIR
+        value: /tmp/animation-mcp
