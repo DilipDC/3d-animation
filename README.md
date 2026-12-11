@@ -1,41 +1,38 @@
-# Animation projects
+# Frame Studio
 
-This repository holds the animation projects and tooling.
+A browser-based manual 2D animation workspace focused on hand-drawn frame-by-frame production. The web editor does not expose AI video-generation controls.
 
-## Frame Studio — 2D animation workspace
+## Open the editor
 
-A local-first, browser-based 2D frame-by-frame animation studio with a code-first AI agent bridge. It is MIT licensed, unbranded, and adds no watermark to the UI or exported frames.
+The deployed frontend is published from `manual-studio/`. Draw directly in the browser, use onion-skin references to align poses, organise frames and layers, add soundtrack audio, set clip transitions, and export project files or video.
 
-The source archive is stored as small Base64 text parts in the repository so the original 3D project archive can remain unchanged. Reconstruct it with:
+## Editor capabilities
 
-```bash
-cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip
-unzip frame-studio.zip
-```
+- Pen, eraser, line, rectangle, ellipse, text, select and image-import tools.
+- Frame timeline with add, duplicate, delete, frame holds and playback speed.
+- Previous/next onion skin with adjustable opacity.
+- Multi-layer drawing, visibility, opacity and layer management.
+- Canvas presets for widescreen, square and portrait projects.
+- Background colour, grid, zoom, brush size, colour and opacity controls.
+- Undo/redo history, local browser autosave and project recovery.
+- JSON project save/open, PNG frame export and browser WebM export.
+- Clip transitions: cut, fade, dissolve, slide, wipe and zoom.
+- Soundtrack import with waveform display and playback seeking.
+- Responsive interface for desktop and mobile browsers.
 
-The standalone source ZIP can also be downloaded from the project handoff.
+## Open-source libraries
 
-### Included
-- Pressure-aware canvas drawing, smoothing, pen/pencil/marker/eraser/fill/select/hand/shape/text tools.
-- Per-frame layers, opacity, blend modes, ordering, visibility, locking and merge.
-- Timeline playback, 1–60 FPS, frame holds, onion skinning, grid and basic scene grouping.
-- Image and video rotoscope references; audio file and microphone capture.
-- IndexedDB autosave, JSON project import/export, PNG sequence ZIP, GIF and WebM export.
-- `window.AnimationAgentBridge`, FastAPI agent endpoints, WebSocket event channel and JSON-RPC-style tools.
-- Offline procedural SVG/JSON fallbacks and optional Ollama/OpenAI-compatible provider support.
+- [Konva.js](https://github.com/konvajs/konva) — interactive 2D canvas scene graph.
+- [GSAP](https://github.com/greensock/GSAP) — UI and motion timing utilities.
+- [WaveSurfer.js](https://github.com/katspaugh/wavesurfer.js) — audio waveform display.
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg) — video processing remains part of the backend/tooling stack. Browser export currently uses MediaRecorder WebM; MP4 transcoding is not yet exposed in this editor.
 
-### Quick start
-Reconstruct the source ZIP as above, then follow `frame-studio/README.md`.
+The FastAPI backend remains deployed separately for health/API compatibility. The manual editor works locally in the browser and does not require an AI API key.
 
-- API: `pip install -r frame-studio/backend/requirements.txt`, then `uvicorn app.main:app --app-dir frame-studio/backend --reload`
-- Frontend: `cd frame-studio/frontend && npm install && npm run dev`
+## Deployment
 
-This is an extensible working starter, not yet a complete feature-parity replacement for FlipaClip. See `frame-studio/docs/FEATURES.md` for implemented features and known gaps.
-
-## 3D Animation
-
-The original [3D animation archive](dilip-3d-animation.zip) is retained unchanged.
+Render Blueprint configuration is in `render.yaml`. The static frontend publishes `manual-studio/`; the FastAPI service continues to use the existing backend source package.
 
 ## License
 
-Frame Studio is released under the MIT License; see `LICENSE`.
+MIT.
