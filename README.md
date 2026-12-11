@@ -1,38 +1,21 @@
-# Frame Studio
+# Dilip 3D Animation / Frame Studio
 
-A browser-based manual 2D animation workspace focused on hand-drawn frame-by-frame production. The web editor does not expose AI video-generation controls.
+This repository contains the Frame Studio browser editor and its API, plus an independent deterministic 2D animation MCP renderer.
 
-## Open the editor
+## Existing Frame Studio (preserved)
+- `manual-studio/`: browser-based 2D drawing and timeline editor; includes image/character tools and an optional secure agent bridge. It remains optional and is not required for programmatic generation.
+- `ai-backend/`: authenticated Frame Studio agent/OAuth bridge (existing service remains intact).
+- `render.yaml`: retains the existing Frame Studio API and static editor services and adds a third, independent `dilip-animation-mcp` container service.
+- Existing CI workflows and source archives are retained.
 
-The deployed frontend is published from `manual-studio/`. Draw directly in the browser, use onion-skin references to align poses, organise frames and layers, add soundtrack audio, set clip transitions, and export project files or video.
+## New: animation-mcp
+See [animation-mcp/README.md](animation-mcp/README.md). It provides a standalone FastMCP Streamable HTTP server and local stdio mode, deterministic image-layer composition, timed scenes, camera movement, audio muxing, and H.264 MP4 output via FFmpeg. No GPU or video-diffusion API is needed.
 
-## Editor capabilities
+## Render MCP endpoint
+After merging the feature branch and syncing the Blueprint, connect an MCP client to:
+`https://dilip-animation-mcp.onrender.com/mcp`
 
-- Pen, eraser, line, rectangle, ellipse, text, select and image-import tools.
-- Frame timeline with add, duplicate, delete, frame holds and playback speed.
-- Previous/next onion skin with adjustable opacity.
-- Multi-layer drawing, visibility, opacity and layer management.
-- Canvas presets for widescreen, square and portrait projects.
-- Background colour, grid, zoom, brush size, colour and opacity controls.
-- Undo/redo history, local browser autosave and project recovery.
-- JSON project save/open, PNG frame export and browser WebM export.
-- Clip transitions: cut, fade, dissolve, slide, wipe and zoom.
-- Soundtrack import with waveform display and playback seeking.
-- Responsive interface for desktop and mobile browsers.
-
-## Open-source libraries
-
-- [Konva.js](https://github.com/konvajs/konva) — interactive 2D canvas scene graph.
-- [GSAP](https://github.com/greensock/GSAP) — UI and motion timing utilities.
-- [WaveSurfer.js](https://github.com/katspaugh/wavesurfer.js) — audio waveform display.
-- [FFmpeg](https://github.com/FFmpeg/FFmpeg) — video processing remains part of the backend/tooling stack. Browser export currently uses MediaRecorder WebM; MP4 transcoding is not yet exposed in this editor.
-
-The FastAPI backend remains deployed separately for health/API compatibility. The manual editor works locally in the browser and does not require an AI API key.
-
-## Deployment
-
-Render Blueprint configuration is in `render.yaml`. The static frontend publishes `manual-studio/`; the FastAPI service continues to use the existing backend source package.
+The Render service is configured for Singapore, Docker, and free plan. FFmpeg is installed in the image. Free instances may sleep; local Render filesystem files are ephemeral, so do not treat local render paths as permanent public download URLs. Add external object storage or a persistent disk when durable video delivery is required.
 
 ## License
-
 MIT.
