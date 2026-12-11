@@ -8,7 +8,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse,FileResponse
 from starlette.routing import Route,Mount
 from .core import *
-mcp=FastMCP("Dilip 2D Animation MCP",json_response=True)
+mcp=FastMCP("Dilip 2D Animation MCP",json_response=True,transport_security=TransportSecuritySettings(allowed_hosts=["dilip-2d-animation-mcp.onrender.com","dilip-2d-animation-mcp.onrender.com:*"]))
 @mcp.tool()
 def create_project(name:str,prompt:str="",aspect_ratio:str="9:16",fps:int=24,duration:float=12)->dict:
  """Create animation project. Supported aspect ratios 9:16, 16:9, 1:1."""
@@ -147,7 +147,7 @@ def make_http_app():
    Route("/",health,methods=["GET","HEAD"]),
    Route("/health",health),
    Route("/renders/{name:str}",download),
-   Mount("/",app=mcp.streamable_http_app(transport_security=TransportSecuritySettings(allowed_hosts=["dilip-2d-animation-mcp.onrender.com","dilip-2d-animation-mcp.onrender.com:*"])))
+   Mount("/",app=mcp.streamable_http_app())
   ],
   lifespan=lifespan
 )
