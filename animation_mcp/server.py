@@ -1,4 +1,5 @@
-import base64,json,os,secrets\nfrom urllib.parse import urlparse\nimport jwt
+import base64,json,os,secrets
+import jwt
 from pathlib import Path
 from PIL import Image
 from mcp.server.fastmcp import FastMCP
@@ -156,8 +157,8 @@ class Auth(BaseHTTPMiddleware):
 async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","oauth_configured":bool(os.getenv("MCP_OAUTH_ISSUER") and os.getenv("MCP_OAUTH_AUDIENCE"))})
 async def protected_resource(req):
  resource=os.getenv("MCP_RESOURCE_URL","https://dilip-2d-animation-mcp.onrender.com").rstrip("/")
- issuer=os.getenv("MCP_OAUTH_ISSUER","").strip()
- if not issuer:
+ issuer=os.getenv("MCP_OAUTH_ISSUER","").strip().rstrip("/") + "/"
+ if not issuer.strip("/") :
   return JSONResponse({"error":"OAuth provider is not configured. Set MCP_OAUTH_ISSUER and MCP_OAUTH_AUDIENCE."},status_code=503)
  scopes=os.getenv("MCP_OAUTH_SCOPES","animation:read animation:write").split()
  return JSONResponse({"resource":resource,"authorization_servers":[issuer],"scopes_supported":scopes,"bearer_methods_supported":["header"],"resource_documentation":"https://github.com/DilipDC/3d-animation"})
