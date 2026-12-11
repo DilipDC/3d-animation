@@ -72,6 +72,34 @@ jobs:
           pip install -r frame-studio/backend/requirements.txt
           python -m compileall -q frame-studio/backend/app
           cd frame-studio/backend && python -m pytest -q
+      - name: Inspect MCP transport handshake on the deployed API source
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, "frame-studio/backend")
+          from fastapi.testclient import TestClient
+          from app.main import app
+          print("MCP routes:", [(r.path, sorted(getattr(r, "methods", []) or [])) for r in app.routes if "mcp" in r.path.lower()])
+          payload = {
+              "jsonrpc": "2.0",
+              "id": 1,
+              "method": "initialize",
+              "params": {
+                  "protocolVersion": "2025-03-26",
+                  "capabilities": {},
+                  "clientInfo": {"name": "FrameStudioCI", "version": "1.0"}
+              }
+          }
+          with TestClient(app) as client:
+              response = client.post(
+                  "/api/mcp",
+                  json=payload,
+                  headers={"Accept": "application/json, text/event-stream"}
+              )
+              print("MCP initialize HTTP status:", response.status_code)
+              print("MCP initialize content-type:", response.headers.get("content-type"))
+              print("MCP initialize response:", response.text[:2000])
+          PY
       - name: Install and test AI control API
         run: |
           pip install -r ai-backend/requirements.txt
