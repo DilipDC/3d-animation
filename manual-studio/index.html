@@ -93,11 +93,23 @@ body{background:#080d14;color:var(--text)}.top{height:58px;background:#0d1521;bo
  .canvasbar{overflow-x:auto;white-space:nowrap}
  .inspector{top:58px;width:min(320px,calc(100vw - 54px))}
 }
+
+/* Animated Drawings: lightweight browser-only puppet rig workspace */
+#animatedDrawings{display:none;position:fixed;inset:0;z-index:180;background:#050a12ed;padding:12px;place-items:center}
+#animatedDrawings.open{display:grid}
+.rig-card{width:min(980px,100%);max-height:96dvh;overflow:auto;background:#101c2b;border:1px solid #38516f;border-radius:16px;padding:14px;box-shadow:0 20px 70px #000b}
+.rig-head,.rig-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rig-head{justify-content:space-between;margin-bottom:10px}.rig-head h2{font-size:16px;margin:0}
+#rigCanvas{display:block;width:100%;height:auto;max-height:62dvh;border:1px solid #30445e;border-radius:10px;touch-action:none;background:#0a111c}
+.rig-controls{margin:10px 0}.rig-controls button,.rig-controls select,.rig-controls label{font-size:12px}
+.rig-controls input[type=range]{width:100px}.rig-note{font-size:11px;line-height:1.45;color:#a8bad0;margin:8px 0}
+@media(max-width:560px){#animatedDrawings{padding:5px}.rig-card{padding:9px;border-radius:12px}.rig-controls{gap:5px}.rig-controls button{padding:7px}.rig-controls input[type=range]{width:82px}#rigCanvas{max-height:54dvh}}
+
 </style></head><body>
 <header class="top"><div class="brand">FRAME <b>STUDIO</b></div><input id="projectName" class="projectname" value="Untitled animation" aria-label="Project name"><button id="newProject">New</button><button id="saveProject">Save</button><button id="openProject">Open</button><input id="projectFile" type="file" accept=".json,application/json" hidden><button id="undo">↶</button><button id="redo">↷</button><div class="spacer"></div><button id="helpNew">Help</button><button id="agentConnect">AI Link</button><span class="status" id="apiStatus">Ready</span><button id="exportVideo" class="primary">Export</button></header>
 <main class="workspace">
 <aside class="tools">
-<button class="tool active" data-tool="pen" title="Brush (B)">✎</button><button class="tool" data-tool="eraser" title="Eraser (E)">⌫</button><button class="tool" data-tool="line" title="Line">／</button><button class="tool" data-tool="rect" title="Rectangle">▱</button><button class="tool" data-tool="ellipse" title="Ellipse">◯</button><button class="tool" data-tool="text" title="Text">T</button><button class="tool" data-tool="select" title="Select / transform">↖</button><button class="tool" data-tool="hand" title="Hand / pan">✋</button><div class="toolsep"></div><button class="tool" id="addText" title="Add text">T+</button><button class="tool" id="importImage" title="Import image">▧</button><input id="imageFile" type="file" accept="image/*" multiple hidden><button class="tool" id="flipH" title="Flip horizontal">↔</button><button class="tool" id="flipV" title="Flip vertical">↕</button><button class="tool" id="rotateLeft" title="Rotate left">⟲</button><button class="tool" id="rotateRight" title="Rotate right">⟳</button><button class="tool" id="centerObject" title="Center selected">⊙</button><button class="tool" id="fitObject" title="Fit selected">□</button><button class="tool" id="clearFrame" title="Clear current frame">⌧</button><button class="tool" id="gridToggle" title="Toggle grid">▦</button><div class="toolsep"></div><button class="tool" id="helpBtn" title="Keyboard shortcuts">?</button></aside>
+<button class="tool active" data-tool="pen" title="Brush (B)">✎</button><button class="tool" data-tool="eraser" title="Eraser (E)">⌫</button><button class="tool" data-tool="line" title="Line">／</button><button class="tool" data-tool="rect" title="Rectangle">▱</button><button class="tool" data-tool="ellipse" title="Ellipse">◯</button><button class="tool" data-tool="text" title="Text">T</button><button class="tool" data-tool="select" title="Select / transform">↖</button><button class="tool" data-tool="hand" title="Hand / pan">✋</button><div class="toolsep"></div><button class="tool" id="addText" title="Add text">T+</button><button class="tool" id="importImage" title="Import image">▧</button><input id="imageFile" type="file" accept="image/*" multiple hidden><button class="tool" id="flipH" title="Flip horizontal">↔</button><button class="tool" id="flipV" title="Flip vertical">↕</button><button class="tool" id="rotateLeft" title="Rotate left">⟲</button><button class="tool" id="rotateRight" title="Rotate right">⟳</button><button class="tool" id="centerObject" title="Center selected">⊙</button><button class="tool" id="fitObject" title="Fit selected">□</button><button class="tool" id="clearFrame" title="Clear current frame">⌧</button><button class="tool" id="gridToggle" title="Toggle grid">▦</button><div class="toolsep"></div><button class="tool" id="animatedDrawingsOpen" title="Animated Drawings">🕺</button><button class="tool" id="helpBtn" title="Keyboard shortcuts">?</button></aside>
 <section class="canvasArea"><div class="canvasbar"><button id="play">▶ Play</button><button id="inspectorToggle" class="inspector-toggle" aria-expanded="false">Tools</button><button id="stop">■ Stop</button><label>FPS</label><select id="fps"><option>12</option><option selected>24</option><option>25</option><option>30</option><option>60</option></select><label>Zoom</label><select id="zoom"><option>50%</option><option>75%</option><option selected>100%</option><option>125%</option><option>150%</option></select><label>Onion</label><button id="onion" class="active">ON</button><label>Prev</label><input id="prevOpacity" type="range" min="0" max="60" value="22" style="width:65px"><label>Next</label><input id="nextOpacity" type="range" min="0" max="60" value="18" style="width:65px"></div><div class="stagewrap"><div id="stage" class="stagebox"></div></div></section>
 <section class="timeline"><div class="timehead"><b>Timeline</b><button id="addFrame">＋ Frame</button><button id="duplicateFrame">Duplicate</button><button id="deleteFrame">Delete</button><button id="prevFrame">◀</button><button id="nextFrame">▶</button><label class="small">Hold</label><select id="hold" style="width:62px"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select><label class="small">Transition</label><select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="dissolve">Dissolve</option><option value="slide">Slide</option><option value="wipe">Wipe</option><option value="zoom">Zoom</option></select><span class="spacer"></span><span class="small" id="frameCount">1 frame</span></div><div class="frames" id="frames"></div><div class="audioRow"><button id="addAudio">＋ Audio</button><input id="audioFile" type="file" accept="audio/*" hidden><span class="small" id="audioName">No soundtrack</span><div id="wave"></div><button id="removeAudio">×</button></div></section>
 <aside class="inspector">
@@ -288,5 +300,32 @@ $('preset').addEventListener('focus',()=>openInspectorSection('Frame & stage'));
 $('background').addEventListener('focus',()=>openInspectorSection('Frame & stage'));
 \ninitStage();frames=[{layers:artLayers.map(l=>l.toJSON()),hold:1,transition:'cut',background,preview:stage.toDataURL({pixelRatio:.25})}];renderFrames();checkApi();
 try{const saved=JSON.parse(localStorage.getItem('frameStudioAuto')||'null');if(saved&&saved.frames?.length){W=Number(saved.w)||960;H=Number(saved.h)||540;frames=saved.frames;current=Math.min(saved.current||0,frames.length-1);$('projectName').value=saved.name||'Recovered project';background=saved.background||'#fff';loadFrame(current);toast('Recovered your last autosaved project')}}catch(e){}
+
+window.frameStudioInsertImage=(dataUrl)=>{
+ const im=new Image();
+ im.onload=()=>{const maxW=stage.width()*.85,maxH=stage.height()*.85,scale=Math.min(maxW/im.width,maxH/im.height,1);
+ const node=new Konva.Image({image:im,x:(stage.width()-im.width*scale)/2,y:(stage.height()-im.height*scale)/2,width:im.width*scale,height:im.height*scale,draggable:true});
+ activeLayer().add(node);const tr=stage.findOne('Transformer');if(tr)tr.nodes([node]);stage.batchDraw();commit();toast('Rig pose added to canvas')};
+ im.src=dataUrl;
+};
+
 })();
-</script></body></html>
+</script>
+<div id="animatedDrawings" role="dialog" aria-modal="true" aria-label="Animated Drawings">
+ <div class="rig-card">
+  <div class="rig-head"><h2>Animated Drawings</h2><button id="rigClose">✕ Close</button></div>
+  <div class="rig-controls">
+   <label class="primary" for="rigUpload" style="border:1px solid #559ee7;border-radius:8px;padding:8px 10px;cursor:pointer;background:#246cb0">＋ Upload drawing</label><input id="rigUpload" type="file" accept="image/*" hidden>
+   <button id="rigReset">Reset joints</button><label><input id="rigShow" type="checkbox" checked> Show joints</label>
+  </div>
+  <canvas id="rigCanvas" width="900" height="520"></canvas>
+  <div class="rig-controls">
+   <label>Motion <select id="rigMotion"><option value="walk">Walk</option><option value="dance">Dance</option><option value="jump">Jump</option></select></label>
+   <label>Speed <input id="rigSpeed" type="range" min="40" max="180" value="100"></label>
+   <button id="rigPlay" class="primary">▶ Play</button><button id="rigAddCanvas">Add pose to canvas</button>
+  </div>
+  <p class="rig-note">Drag the blue joint points to fit your character. Walk, dance and jump animate the skeleton guide in your browser. Your original drawing stays unchanged; this lightweight first rig version animates the guide, not individual image body parts. Add pose to canvas inserts the current drawing with its joint guide.</p>
+ </div>
+</div>
+<script src="./animated-drawings.js"></script>
+</body></html>
