@@ -44,7 +44,7 @@ Connect MCP clients to:
 https://dilip-animation-mcp.onrender.com/mcp
 ```
 
-The health route is `https://dilip-animation-mcp.onrender.com/health`. Video downloads are available at the `download_url` returned by `render_video` or `list_renders`.
+The health route is `https://dilip-animation-mcp.onrender.com/health`. Render generates `MCP_API_KEY` from the single-service Blueprint. Copy its value from the service's Environment page and configure your MCP client with the HTTP header `Authorization: Bearer <MCP_API_KEY>`. `/health` and generated `/renders/{filename}` download URLs remain public; the `/mcp` tool endpoint requires the key. For local use, leave `MCP_API_KEY` empty or set your own value. Video downloads are available at the `download_url` returned by `render_video` or `list_renders`.
 
 **Storage limitation:** Render's free instance filesystem is ephemeral. Download URLs are only valid while the file remains on that instance; restarts, redeploys or instance replacement can remove the MP4 and uploaded assets. For permanent video delivery, configure a persistent disk or external object storage and update the storage adapter. The service intentionally does not create a database or object-storage bill automatically.
 
