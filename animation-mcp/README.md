@@ -9,8 +9,8 @@ An open-source deterministic 2D scene renderer. It composes reusable transparent
 - Deterministic script beat segmentation, dialogue/caption scenes and comedy beat prompt.
 - Register reusable PNG/JPEG/WebP character, prop and background images; crop by source-pixel rectangle.
 - Place layered character cards; use per-character keyframes for normalized position, scale, rotation and image-card/pose swaps; ease in/out, squash, bounce and follow-through movement.
-- Speech balloons, sound-effect words, camera pan/zoom/shake.
-- Voiceover or soundtrack attachment (MP3/WAV/M4A/AAC); H.264 MP4 with AAC audio when attached.
+- Speech balloons, sound-effect words, camera pan/zoom/shake, timed scene fades.
+- Voiceover or soundtrack attachment (MP3/WAV/M4A/AAC) with configurable start offset and gain; H.264 MP4 with AAC audio when attached.
 - Preview and final quality presets; render cache fingerprints include project JSON and uploaded asset/audio bytes.
 - `GET /health` for Render readiness and `GET /renders/{filename}` to download a video generated on this live instance.
 
@@ -36,7 +36,7 @@ Connect your MCP client to `http://localhost:10000/mcp`.
 
 ## Render deployment
 
-The root `render.yaml` defines a dedicated Docker web service named `dilip-animation-mcp` while retaining the existing Frame Studio API/editor entries. The Dockerfile installs FFmpeg and fonts; Render injects `PORT`, and the server binds to `0.0.0.0`.
+The root `render.yaml` retains the existing Frame Studio API/editor and includes the MCP service entry. A separate single-service Blueprint at `render-animation-mcp.yaml` adopts only `dilip-animation-mcp`; it is configured for automatic sync on pushes to `feature/animation-mcp-renderer`. The Dockerfile installs FFmpeg and fonts; Render injects `PORT`, and the server binds to `0.0.0.0`.
 
 Connect MCP clients to:
 
@@ -54,8 +54,8 @@ The health route is `https://dilip-animation-mcp.onrender.com/health`. Video dow
 2. Convert each image to base64 and call `register_image_asset(project_id, name, image_base64, asset_type="character")`. Transparent PNGs give the cleanest layered character results.
 3. Use `plan_scenes_from_script(project_id, script, beat_seconds=2.5)` or add individual scenes with `add_scene`.
 4. Place characters with `add_character_to_scene`; use `set_character_keyframes` to animate anticipation, the action, the held reaction and follow-through. A keyframe can set `asset_id` to another registered pose/expression card.
-5. Add captions/SFX with `add_prop`; frame the punchline with `set_scene_camera`.
-6. Optionally call `attach_audio` with base64 audio. Render `quality="preview"`, revise, then render `quality="final"`. Fetch the result from its `download_url`.
+5. Add captions/SFX with `add_prop`; frame the punchline with `set_scene_camera`; set `set_scene_transition(..., transition="fade", duration=0.35)` for a timed fade.
+6. Optionally call `attach_audio(..., start_seconds=1.2, volume=0.85)` with base64 audio to align the soundtrack/voiceover start and gain. Render `quality="preview"`, revise, then render `quality="final"`. Fetch the result from its `download_url`.
 
 Example keyframes JSON:
 
