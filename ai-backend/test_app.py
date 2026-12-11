@@ -21,6 +21,10 @@ def client(monkeypatch):
 
 
 def auth():
+    return {"X-Agent-Key": "test-agent-key"}
+
+
+def mcp_auth():
     return {"Authorization": "Bearer test-oauth-token"}
 
 
@@ -111,7 +115,7 @@ def test_mcp_initialize_and_tool_catalog_require_oauth(client):
     response = client.post("/mcp", json=init, headers=auth())
     assert response.status_code == 200
     assert response.json()["result"]["protocolVersion"] == "2025-03-26"
-    listed = client.post("/mcp", headers=auth(), json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    listed = client.post("/mcp", headers=mcp_auth(), json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert listed.status_code == 200
     names = {tool["name"] for tool in listed.json()["result"]["tools"]}
     assert "frame_studio_animate_character" in names
@@ -120,7 +124,7 @@ def test_mcp_initialize_and_tool_catalog_require_oauth(client):
 
 
 def test_mcp_tools_call_character_and_motion(client):
-    headers = auth()
+    headers = mcp_auth()
     added = client.post("/mcp", headers=headers, json={
         "jsonrpc": "2.0", "id": 3, "method": "tools/call",
         "params": {"name": "frame_studio_add_character", "arguments": {"name": "MCP Test"}}
@@ -139,7 +143,7 @@ def test_mcp_tools_call_character_and_motion(client):
 
 
 def test_mcp_does_not_expose_privileged_admin_mutations(client):
-    response = client.post("/mcp", headers=auth(), json={
+    response = client.post("/mcp", headers=mcp_auth(), json={
         "jsonrpc": "2.0", "id": 5, "method": "tools/call",
         "params": {"name": "admin_remove_builtin", "arguments": {"character_id": "core-girlfriend"}}
     })
