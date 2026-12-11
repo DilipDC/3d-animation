@@ -1,11 +1,8 @@
-import base64,json,os,secrets
-import jwt
+import base64,json,os
 from pathlib import Path
 from PIL import Image
 from mcp.server.fastmcp import FastMCP
 from starlette.applications import Starlette
-from starlette.middleware import Middleware
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse,FileResponse
 from starlette.routing import Route,Mount
 from .core import *
@@ -126,42 +123,7 @@ def capabilities()->str:
 @mcp.prompt()
 def short_animation_prompt(story:str,seconds:int=20,aspect_ratio:str="9:16")->str:
  return f"Create a {seconds}s {aspect_ratio} 2D animation from: {story}. Plan 3-6 shots. Use anticipation, readable silhouettes, reaction holds, follow-through, expressive pose swaps, camera emphasis and dialogue-synced captions. Reuse supplied assets."
-class Auth(BaseHTTPMiddleware):
- async def dispatch(self,req,call_next):
-  path=req.url.path
-  if path in ("/","/health","/.well-known/oauth-protected-resource"): return await call_next(req)
-  resource=os.getenv("MCP_RESOURCE_URL","https://dilip-2d-animation-mcp.onrender.com").rstrip("/")
-  issuer=os.getenv("MCP_OAUTH_ISSUER","").strip().rstrip("/")
-  audience=os.getenv("MCP_OAUTH_AUDIENCE",resource).strip()
-  scopes=set(os.getenv("MCP_OAUTH_SCOPES","animation:read animation:write").split())
-  token=req.headers.get("authorization","").strip()
-  api_key=os.getenv("MCP_API_KEY","").strip()
-  valid=bool(api_key and token.lower().startswith("bearer ") and secrets.compare_digest(token[7:].strip(),api_key))
-  if not valid and issuer and audience and token.lower().startswith("bearer "):
-   try:
-    from jwt import PyJWKClient
-    jwks_url=os.getenv("MCP_OAUTH_JWKS_URL",issuer+"/.well-known/jwks.json")
-    signing_key=PyJWKClient(jwks_url,cache_jwk_set=True).get_signing_key_from_jwt(token[7:].strip()).key
-    claims=jwt.decode(token[7:].strip(),signing_key,algorithms=["RS256","ES256"],issuer=issuer+"/",audience=audience,options={"require":["exp","iat","iss","aud"]})
-    granted=set(str(claims.get("scope","")).split())
-    if scopes.issubset(granted): valid=True
-   except Exception:
-    valid=False
-  if not valid:
-   if not issuer and not api_key:
-    return JSONResponse({"error":"Configure MCP_API_KEY or OAuth issuer/audience in Render."},status_code=503)
-   metadata=resource+"/.well-known/oauth-protected-resource"
-   challenge=f'Bearer resource_metadata="{metadata}", scope="{ " ".join(sorted(scopes)) }"'
-   return JSONResponse({"error":"Unauthorized. Connect with OAuth or a valid API key."},status_code=401,headers={"WWW-Authenticate":challenge})
-  return await call_next(req)
-async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","oauth_configured":bool(os.getenv("MCP_OAUTH_ISSUER") and os.getenv("MCP_OAUTH_AUDIENCE"))})
-async def protected_resource(req):
- resource=os.getenv("MCP_RESOURCE_URL","https://dilip-2d-animation-mcp.onrender.com").rstrip("/")
- issuer=os.getenv("MCP_OAUTH_ISSUER","").strip().rstrip("/") + "/"
- if not issuer.strip("/") :
-  return JSONResponse({"error":"OAuth provider is not configured. Set MCP_OAUTH_ISSUER and MCP_OAUTH_AUDIENCE."},status_code=503)
- scopes=os.getenv("MCP_OAUTH_SCOPES","animation:read animation:write").split()
- return JSONResponse({"resource":resource,"authorization_servers":[issuer],"scopes_supported":scopes,"bearer_methods_supported":["header"],"resource_documentation":"https://github.com/DilipDC/3d-animation"})
+async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","authentication":"none"})
 
 async def download(req):
  n=Path(req.path_params["name"]).name
@@ -169,48 +131,18 @@ async def download(req):
   f=d/n
   if f.exists():return FileResponse(f,media_type="video/mp4",filename=n)
  return JSONResponse({"error":"not found"},404)
-class SecuritySchemesMiddleware:
- def __init__(self,app): self.app=app
- async def __call__(self,scope,receive,send):
-  if scope["type"]!="http":
-   return await self.app(scope,receive,send)
-  headers={}
-  async def wrapped_send(message):
-   if message["type"]=="http.response.start":
-    headers={k.lower():v for k,v in message.get("headers",[])}
-    message["headers"]=[(k,v) for k,v in message.get("headers",[]) if k.lower()!=b"content-length"]
-    await send(message)
-    return
-   if message["type"]=="http.response.body":
-    body=message.get("body",b"")
-    content_type=headers.get(b"content-type",b"").decode("latin1")
-    if "application/json" in content_type or "text/event-stream" in content_type:
-     try:
-      if "text/event-stream" in content_type:
-       lines=body.splitlines()
-       out=[]
-       for line in lines:
-        if line.startswith(b"data:"):
-         payload=line[5:].strip()
-         try:
-          obj=json.loads(payload)
-          if isinstance(obj,dict) and isinstance(obj.get("result"),dict) and isinstance(obj["result"].get("tools"),list):
-           for tool in obj["result"]["tools"]: tool["securitySchemes"]=[{"type":"oauth2","scopes":["animation:read","animation:write"]}]
-           line=b"data: "+json.dumps(obj,separators=(",",":")).encode()
-         except Exception: pass
-        out.append(line)
-       body=b"\n".join(out)+ (b"\n" if body.endswith(b"\n") else b"")
-      else:
-       obj=json.loads(body)
-       if isinstance(obj,dict) and isinstance(obj.get("result"),dict) and isinstance(obj["result"].get("tools"),list):
-        for tool in obj["result"]["tools"]: tool["securitySchemes"]=[{"type":"oauth2","scopes":["animation:read","animation:write"]}]
-        body=json.dumps(obj,separators=(",",":")).encode()
-     except Exception: pass
-    message["body"]=body
-    await send(message)
-    return
-   await send(message)
-  await self.app(scope,receive,wrapped_send)
+
 def make_http_app():
- app=Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/.well-known/oauth-protected-resource",protected_resource),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())],middleware=[Middleware(Auth)])
- return SecuritySchemesMiddleware(app)
+ return Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())])
+
+async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","authentication":"none"})
+
+async def download(req):
+ n=Path(req.path_params["name"]).name
+ for d in root().glob("*/renders"):
+  f=d/n
+  if f.exists():return FileResponse(f,media_type="video/mp4",filename=n)
+ return JSONResponse({"error":"not found"},404)
+
+def make_http_app():
+ return Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())])
