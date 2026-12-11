@@ -127,11 +127,12 @@ Return JSON scenes with start, duration, caption/dialogue, character staging, ca
 Keep every scene within {duration} seconds."""
     
 def main():
-    mode=os.getenv("MCP_TRANSPORT","http").lower()
-    if mode=="stdio": mcp.run(transport="stdio")
-    else:
-        host=os.getenv("HOST","0.0.0.0"); port=int(os.getenv("PORT","10000"))
-        mcp.settings.host=host; mcp.settings.port=port
-        mcp.run(transport="streamable-http")
+    mode = os.getenv("MCP_TRANSPORT", "http").lower()
+    if mode == "stdio":
+        mcp.run(transport="stdio")
+        return
+    import uvicorn
+    app = mcp.streamable_http_app()
+    uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "10000")))
 
 if __name__=="__main__": main()
