@@ -22,10 +22,25 @@ jobs:
         with:
           python-version: "3.12"
       - name: Restore clean source archive from safety branch
-        run: git checkout backup/pre-full-repair-2026-12-11 -- 'frame-studio.zip.b64.part*'
+        run: git checkout origin/backup/pre-full-repair-2026-12-11 -- 'frame-studio.zip.b64.part*'
       - name: Rebuild and patch bundled API package
         run: |
-          cat frame-studio.zip.b64.part* | base64 -d > /tmp/frame-studio.zip
+          python - <<'PY'
+          from pathlib import Path
+          import base64
+          import zipfile
+          chunks = sorted(Path(".").glob("frame-studio.zip.b64.part*"), key=lambda p: p.name)
+          if not chunks:
+              raise SystemExit("No original archive chunks found")
+          encoded = "".join(p.read_text(encoding="ascii").strip() for p in chunks)
+          archive = base64.b64decode(encoded, validate=True)
+          Path("/tmp/frame-studio.zip").write_bytes(archive)
+          with zipfile.ZipFile("/tmp/frame-studio.zip") as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"Corrupt ZIP member: {bad}")
+              print(f"Verified original archive: {len(z.namelist())} entries, {len(archive)} bytes")
+          PY
           mkdir /tmp/frame-studio-src
           unzip -q /tmp/frame-studio.zip -d /tmp/frame-studio-src
           python scripts/patch_mcp_transport.py /tmp/frame-studio-src/frame-studio/backend/app/main.py
