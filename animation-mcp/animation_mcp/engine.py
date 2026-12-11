@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, json, math, os, shutil, subprocess, tempfile
+import hashlib, json, math, os, shutil, subprocess
 from pathlib import Path
 from typing import Any
 from PIL import Image, ImageDraw, ImageFont
@@ -165,23 +165,31 @@ def render(project_id: str, quality: str="preview") -> dict:
     fps=min(p["fps"],15) if quality=="preview" else p["fps"]
     if quality=="preview": w//=2; h//=2
     assets=root()/"assets"/project_id; assets.mkdir(parents=True,exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="anim-") as temp:
-        raw=Path(temp)/"frames.rgb"
-        # Raw frames avoid thousands of temporary PNG files and reduce filesystem overhead.
-        with raw.open("wb") as stream:
-            total=math.ceil(p["duration"]*fps)
-            for i in range(total):
-                frame=_draw_frame(p,i/fps,assets).resize((w,h),Image.Resampling.LANCZOS)
-                stream.write(frame.tobytes())
-        cmd=[ffmpeg,"-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(fps),"-i",str(raw)]
-        audio=p.get("audio_file")
-        if audio:
-            ap=(assets/audio).resolve()
-            if assets.resolve() not in ap.parents or not ap.exists(): raise ValueError("Audio file not found")
-            cmd += ["-i",str(ap),"-shortest"]
-        else: cmd += ["-an"]
-        cmd += ["-c:v","libx264","-preset","ultrafast" if quality=="preview" else "veryfast","-crf","28" if quality=="preview" else "20","-pix_fmt","yuv420p"]
-        if audio: cmd += ["-c:a","aac","-b:a","128k"]
-        cmd += ["-movflags","+faststart",str(output)]
-        subprocess.run(cmd,check=True,capture_output=True,timeout=max(60,int(p["duration"]*fps*2)))
+    # Stream raw frames directly into FFmpeg: no giant uncompressed frame file is written to Render's ephemeral disk.
+    cmd=[ffmpeg,"-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(fps),"-i","pipe:0"]
+    audio=p.get("audio_file")
+    if audio:
+        ap=(assets/audio).resolve()
+        if assets.resolve() not in ap.parents or not ap.exists(): raise ValueError("Audio file not found")
+        cmd += ["-i",str(ap),"-shortest"]
+    else: cmd += ["-an"]
+    cmd += ["-c:v","libx264","-preset","ultrafast" if quality=="preview" else "veryfast","-crf","28" if quality=="preview" else "20","-pix_fmt","yuv420p"]
+    if audio: cmd += ["-c:a","aac","-b:a","128k"]
+    cmd += ["-movflags","+faststart",str(output)]
+    process=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    try:
+        total=math.ceil(p["duration"]*fps)
+        assert process.stdin is not None
+        for i in range(total):
+            frame=_draw_frame(p,i/fps,assets).resize((w,h),Image.Resampling.LANCZOS)
+            process.stdin.write(frame.tobytes())
+        process.stdin.close()
+        process.stdin=None
+        _,stderr=process.communicate(timeout=max(60,int(p["duration"]*fps*2)))
+        if process.returncode:
+            raise RuntimeError(f"FFmpeg failed: {stderr.decode(errors='replace')[-4000:]}")
+    except Exception:
+        if process.poll() is None: process.kill()
+        process.communicate()
+        raise
     return {"project_id":project_id,"output_path":str(output),"cached":False,"duration":p["duration"],"fps":fps,"width":w,"height":h,"size_bytes":output.stat().st_size}
