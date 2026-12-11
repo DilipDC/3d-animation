@@ -172,7 +172,8 @@ def render(project_id: str, quality: str="preview") -> dict:
     if quality=="preview": w//=2; h//=2
     assets=root()/"assets"/project_id; assets.mkdir(parents=True,exist_ok=True)
     # Stream raw frames directly into FFmpeg: no giant uncompressed frame file is written to Render's ephemeral disk.
-    cmd=[ffmpeg,"-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(fps),"-i","pipe:0"]
+    output_part=output.with_name(output.stem+".part.mp4")
+    cmd=[ffmpeg,"-y","-v","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(fps),"-i","pipe:0"]
     audio=p.get("audio_file")
     if audio:
         ap=(assets/audio).resolve()
@@ -185,7 +186,7 @@ def render(project_id: str, quality: str="preview") -> dict:
     if audio:
         volume=max(0.0,min(2.0,float(p.get("audio_volume",1.0))))
         cmd += ["-af",f"volume={volume}","-c:a","aac","-b:a","128k"]
-    cmd += ["-movflags","+faststart",str(output)]
+    cmd += ["-movflags","+faststart",str(output_part)]
     process=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     try:
         total=math.ceil(p["duration"]*fps)
@@ -198,8 +199,10 @@ def render(project_id: str, quality: str="preview") -> dict:
         _,stderr=process.communicate(timeout=max(60,int(p["duration"]*fps*2)))
         if process.returncode:
             raise RuntimeError(f"FFmpeg failed: {stderr.decode(errors='replace')[-4000:]}")
+        output_part.replace(output)
     except Exception:
         if process.poll() is None: process.kill()
         process.communicate()
+        output_part.unlink(missing_ok=True)
         raise
     return {"project_id":project_id,"output_path":str(output),"cached":False,"duration":p["duration"],"fps":fps,"width":w,"height":h,"size_bytes":output.stat().st_size}
