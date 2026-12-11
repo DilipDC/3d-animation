@@ -5,6 +5,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict, field_validator
+from oauth_auth import router as oauth_router, require_mcp_oauth
 
 logging.basicConfig(level=logging.INFO)
 log=logging.getLogger("frame-studio-ai")
@@ -14,6 +15,7 @@ ADMIN_KEY=os.getenv("FRAME_STUDIO_ADMIN_KEY","")
 ORIGINS=[x.strip() for x in os.getenv("CORS_ORIGINS","https://dilip-frame-studio-manual.onrender.com").split(",") if x.strip()]
 
 app=FastAPI(title="Frame Studio AI Control API",version=APP_VERSION,description="Model-neutral tools for character libraries, 2D rig motion, expressions, animation planning and diagnostics. This API does not alter editor UI or canvas design.")
+app.include_router(oauth_router)
 app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE","OPTIONS"],allow_headers=["Content-Type","Authorization","X-Agent-Key","X-Admin-Key","X-Editor-Session"])
 
 # The starter cast is immutable to ordinary users. Replace or extend this registry
@@ -85,7 +87,10 @@ class AdminCharacter(BaseModel):
  parts:list[dict[str,Any]]=Field(default_factory=list,max_length=100)
  metadata:dict[str,Any]=Field(default_factory=dict)
 
+MCP_AUTH_SENTINEL = object()
+
 def require_agent(key:str|None):
+ if key is MCP_AUTH_SENTINEL: return
  if not API_KEY or key!=API_KEY: raise HTTPException(401,detail={"code":"AGENT_AUTH_REQUIRED","message":"Set FRAME_STUDIO_AGENT_KEY on the service and send it as X-Agent-Key."})
 def require_admin(key:str|None):
  if not ADMIN_KEY or key!=ADMIN_KEY: raise HTTPException(403,detail={"code":"ADMIN_AUTH_REQUIRED","message":"Only the privileged AI administrator can modify protected built-in characters."})
@@ -265,11 +270,15 @@ MCP_TOOLS.extend([
  {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}},
  {"name":"frame_studio_editor_results","description":"Read recent execution results reported by the paired browser editor.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}}
 ])
+for _mcp_tool in MCP_TOOLS:
+ _mcp_tool["securitySchemes"]=[{"type":"oauth2","scopes":["frame_studio"]}]
+
 EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
 
 @app.post("/mcp")
-async def mcp_endpoint(body:MCPEnvelope, x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
- require_agent(x_agent_key)
+async def mcp_endpoint(body:MCPEnvelope, authorization:str|None=Header(default=None,alias="Authorization")):
+ require_mcp_oauth(authorization)
+ x_agent_key=MCP_AUTH_SENTINEL
  if body.method=="initialize":
   version=body.params.get("protocolVersion","2025-03-26")
   if version not in {"2025-03-26","2024-11-05"}:

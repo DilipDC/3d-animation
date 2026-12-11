@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 import app as api
+import oauth_auth as oauth
 
 
 @pytest.fixture()
@@ -11,11 +12,20 @@ def client(monkeypatch):
     api.custom_characters.clear()
     api.admin_characters.clear()
     api.errors.clear()
+    oauth.access_tokens.clear()
+    oauth.refresh_tokens.clear()
+    oauth.codes.clear()
+    oauth.clients.clear()
+    oauth.access_tokens["test-oauth-token"] = {"client_id": "test-client", "resource": oauth.RESOURCE, "scope": "frame_studio", "expires": 4_000_000_000}
     return TestClient(api.app)
 
 
 def auth():
     return {"X-Agent-Key": "test-agent-key"}
+
+
+def mcp_auth():
+    return {"Authorization": "Bearer test-oauth-token"}
 
 
 def test_root_head_and_health(client):
@@ -98,13 +108,14 @@ def mcp(payload, headers=None):
     return payload
 
 
-def test_mcp_initialize_and_tool_catalog_require_auth(client):
+def test_mcp_initialize_and_tool_catalog_require_oauth(client):
     init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}
     assert client.post("/mcp", json=init).status_code == 401
-    response = client.post("/mcp", json=init, headers=auth())
+    assert client.post("/mcp", json=init, headers={"X-Agent-Key": "test-agent-key"}).status_code == 401
+    response = client.post("/mcp", json=init, headers=mcp_auth())
     assert response.status_code == 200
     assert response.json()["result"]["protocolVersion"] == "2025-03-26"
-    listed = client.post("/mcp", headers=auth(), json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    listed = client.post("/mcp", headers=mcp_auth(), json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert listed.status_code == 200
     names = {tool["name"] for tool in listed.json()["result"]["tools"]}
     assert "frame_studio_animate_character" in names
@@ -113,7 +124,7 @@ def test_mcp_initialize_and_tool_catalog_require_auth(client):
 
 
 def test_mcp_tools_call_character_and_motion(client):
-    headers = auth()
+    headers = mcp_auth()
     added = client.post("/mcp", headers=headers, json={
         "jsonrpc": "2.0", "id": 3, "method": "tools/call",
         "params": {"name": "frame_studio_add_character", "arguments": {"name": "MCP Test"}}
@@ -132,7 +143,7 @@ def test_mcp_tools_call_character_and_motion(client):
 
 
 def test_mcp_does_not_expose_privileged_admin_mutations(client):
-    response = client.post("/mcp", headers=auth(), json={
+    response = client.post("/mcp", headers=mcp_auth(), json={
         "jsonrpc": "2.0", "id": 5, "method": "tools/call",
         "params": {"name": "admin_remove_builtin", "arguments": {"character_id": "core-girlfriend"}}
     })
@@ -147,7 +158,7 @@ def test_browser_pairing_and_live_command_relay(client):
     code = created.json()["pairing_code"]
     assert len(code) == 6
     assert client.get(f"/v1/editor/pairing/{code}").json()["paired"] is False
-    paired = client.post("/mcp", headers=auth(), json={
+    paired = client.post("/mcp", headers=mcp_auth(), json={
         "jsonrpc": "2.0", "id": 10, "method": "tools/call",
         "params": {"name": "frame_studio_pair_editor", "arguments": {"pairing_code": code}}
     })
@@ -155,7 +166,7 @@ def test_browser_pairing_and_live_command_relay(client):
     assert paired.json()["result"]["structuredContent"]["paired"] is True
     token = client.get(f"/v1/editor/pairing/{code}").json()["session_token"]
     headers = {"X-Editor-Session": token}
-    queued = client.post("/mcp", headers=auth(), json={
+    queued = client.post("/mcp", headers=mcp_auth(), json={
         "jsonrpc": "2.0", "id": 11, "method": "tools/call",
         "params": {"name": "frame_studio_editor_command", "arguments": {"pairing_code": code, "action": "add_frame"}}
     })
@@ -164,7 +175,7 @@ def test_browser_pairing_and_live_command_relay(client):
     commands = client.get("/v1/editor/commands", headers=headers)
     assert commands.json()["commands"][0]["action"] == "add_frame"
     assert client.post("/v1/editor/results", headers=headers, json={"id": "test", "ok": True}).status_code == 200
-    results = client.post("/mcp", headers=auth(), json={
+    results = client.post("/mcp", headers=mcp_auth(), json={
         "jsonrpc": "2.0", "id": 12, "method": "tools/call",
         "params": {"name": "frame_studio_editor_results", "arguments": {"pairing_code": code}}
     })
