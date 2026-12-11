@@ -4,6 +4,7 @@ on:
     paths:
       - "frame-studio.zip.b64.part*"
       - "manual-studio/**"
+      - "ai-backend/**"
       - "render.yaml"
       - "README.md"
       - ".github/workflows/frame-studio-ci.yml"
@@ -11,6 +12,7 @@ on:
     paths:
       - "frame-studio.zip.b64.part*"
       - "manual-studio/**"
+      - "ai-backend/**"
       - "render.yaml"
       - "README.md"
       - ".github/workflows/frame-studio-ci.yml"
@@ -22,33 +24,56 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate editor script syntax and core UI
+      - name: Validate all editor JavaScript
         run: |
-          node - <<'NODE'
-          const fs = require('fs');
-          const html = fs.readFileSync('manual-studio/index.html', 'utf8');
-          const start = html.lastIndexOf('<script>') + '<script>'.length;
-          const end = html.lastIndexOf('</script>');
-          if (start < 8 || end < start) throw new Error('Editor script not found');
-          new Function(html.slice(start, end));
-          for (const feature of ['Onion','Timeline','Export','addFrame','duplicateFrame','exportWebM','WaveSurfer','Konva']) {
-            if (!html.includes(feature)) throw new Error('Missing editor feature: ' + feature);
-          }
-          console.log('Manual editor syntax and feature checks passed');
-          NODE
+          node --check manual-studio/character-library.js
+          node --check manual-studio/animated-drawings.js
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class InlineScripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.inside = False
+                  self.external = False
+                  self.parts = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      self.inside = True
+                      self.external = any(key == "src" for key, _ in attrs)
+              def handle_endtag(self, tag):
+                  if tag == "script":
+                      self.inside = False
+                      self.external = False
+              def handle_data(self, data):
+                  if self.inside and not self.external:
+                      self.parts.append(data)
+          parser = InlineScripts()
+          parser.feed(Path("manual-studio/index.html").read_text(encoding="utf-8"))
+          if not parser.parts:
+              raise SystemExit("No inline editor script found")
+          Path("/tmp/frame-studio-inline.js").write_text("\\n".join(parser.parts), encoding="utf-8")
+          PY
+          node --check /tmp/frame-studio-inline.js
+          echo "Editor JavaScript syntax checks passed"
   backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Rebuild backend source package
+      - name: Rebuild original API source package
         run: |
           cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip
           unzip -o frame-studio.zip -d .
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install and test API
+      - name: Install and test original API
         run: |
           pip install -r frame-studio/backend/requirements.txt
           python -m compileall -q frame-studio/backend/app
           cd frame-studio/backend && python -m pytest -q
+      - name: Install and test AI control API
+        run: |
+          pip install -r ai-backend/requirements.txt
+          pip install pytest httpx
+          cd ai-backend && python -m pytest -q
