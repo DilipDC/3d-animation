@@ -1,0 +1,156 @@
+from __future__ import annotations
+import hashlib, json, math, os, shutil, subprocess, tempfile
+from pathlib import Path
+from typing import Any
+from PIL import Image, ImageDraw, ImageFont
+
+WIDTHS = {"9:16": (720, 1280), "1:1": (960, 960), "16:9": (1280, 720)}
+MAX_DURATION = 90
+MAX_FPS = 30
+
+def root() -> Path:
+    p = Path(os.getenv("ANIMATION_MCP_DATA_DIR", "/tmp/animation-mcp")).resolve()
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+def load_project(project_id: str) -> dict:
+    path = root() / "projects" / f"{project_id}.json"
+    if not path.exists(): raise ValueError(f"Project not found: {project_id}")
+    return json.loads(path.read_text())
+
+def save_project(project: dict) -> Path:
+    folder = root() / "projects"; folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{project['id']}.json"
+    tmp = path.with_suffix(".tmp"); tmp.write_text(json.dumps(project, indent=2)); tmp.replace(path)
+    return path
+
+def validate_project(p: dict) -> dict:
+    ratio = p.get("aspect_ratio", "9:16")
+    if ratio not in WIDTHS: raise ValueError("aspect_ratio must be 9:16, 1:1 or 16:9")
+    fps = int(p.get("fps", 24)); duration = float(p.get("duration", 10))
+    if not 1 <= fps <= MAX_FPS: raise ValueError("fps must be between 1 and 30")
+    if not 0.5 <= duration <= MAX_DURATION: raise ValueError("duration must be between 0.5 and 90 seconds")
+    scenes = p.get("scenes", [])
+    if not isinstance(scenes, list) or not scenes: raise ValueError("At least one scene is required")
+    for i, s in enumerate(scenes):
+        if float(s.get("start", 0)) < 0 or float(s.get("duration", 1)) <= 0: raise ValueError(f"Invalid timing in scene {i}")
+        if float(s.get("start", 0)) + float(s.get("duration", 1)) > duration + 0.001: raise ValueError(f"Scene {i} exceeds project duration")
+    p.update(aspect_ratio=ratio, fps=fps, duration=duration)
+    return p
+
+def _font(size: int):
+    for candidate in ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"]:
+        if Path(candidate).exists(): return ImageFont.truetype(candidate, size)
+    return ImageFont.load_default()
+
+def _ease(v: float, kind: str) -> float:
+    v=max(0,min(1,v))
+    if kind=="ease_in": return v*v
+    if kind=="ease_out": return 1-(1-v)*(1-v)
+    if kind=="ease_in_out": return v*v*(3-2*v)
+    return v
+
+def _image_asset(asset: dict, assets: Path, size: tuple[int,int]) -> Image.Image | None:
+    file=asset.get("file")
+    if not file: return None
+    path=(assets/file).resolve()
+    if assets.resolve() not in path.parents: raise ValueError("Invalid asset path")
+    if not path.exists(): return None
+    im=Image.open(path).convert("RGBA")
+    im.thumbnail(size, Image.Resampling.LANCZOS)
+    return im
+
+def _draw_frame(project: dict, t: float, assets: Path) -> Image.Image:
+    w,h=WIDTHS[project["aspect_ratio"]]
+    frame=Image.new("RGB",(w,h),project.get("background","#182334"))
+    draw=ImageDraw.Draw(frame)
+    active=next((s for s in reversed(project["scenes"]) if s["start"] <= t < s["start"]+s["duration"]),project["scenes"][-1])
+    local=max(0,min(1,(t-active["start"])/active["duration"]))
+    cam=active.get("camera",{})
+    zoom=float(cam.get("zoom",1.0)); zoom=max(.6,min(2.0,zoom))
+    shake=float(cam.get("shake",0)); dx=math.sin(t*45)*shake; dy=math.cos(t*39)*shake
+    cx=w/2+float(cam.get("x",0)); cy=h/2+float(cam.get("y",0))
+    # Scene backdrop and optional image layer.
+    bg=active.get("background_asset")
+    if bg:
+        art=next((a for a in project.get("assets",[]) if a["id"]==bg),None)
+        if art:
+            im=_image_asset(art,assets,(w,h))
+            if im: frame.paste(im,(0,0),im)
+    draw=ImageDraw.Draw(frame)
+    caption=active.get("caption") or active.get("dialogue","")
+    if caption:
+        f=_font(max(20,int(w*.042)))
+        maxw=int(w*.84)
+        words=caption.split(); lines=[]; line=""
+        for word in words:
+            candidate=(line+" "+word).strip()
+            if draw.textbbox((0,0),candidate,font=f)[2] > maxw and line:
+                lines.append(line); line=word
+            else: line=candidate
+        if line: lines.append(line)
+        y=int(h*.78)
+        boxh=len(lines)*int(w*.05)+30
+        draw.rounded_rectangle((w*.06,y-12,w*.94,y+boxh),radius=18,fill=(0,0,0))
+        for i,line in enumerate(lines): draw.text((w*.08,y+i*int(w*.05)),line,font=f,fill="white")
+    for actor in active.get("characters",[]):
+        aid=actor.get("asset_id")
+        asset=next((a for a in project.get("assets",[]) if a["id"]==aid),None)
+        if not asset: continue
+        im=_image_asset(asset,assets,(int(w*.48),int(h*.65)))
+        if not im: continue
+        start=actor.get("motion",{}).get("start",0); end=actor.get("motion",{}).get("end",1)
+        u=_ease((local-start)/max(.001,end-start),actor.get("motion",{}).get("easing","ease_out"))
+        x=float(actor.get("x",.5))*w; y=float(actor.get("y",.72))*h
+        motion=actor.get("motion",{})
+        x += float(motion.get("move_x",0))*w*u
+        y += float(motion.get("move_y",0))*h*u
+        bounce=math.sin(u*math.pi*2)*float(motion.get("bounce",0))*h
+        scale=max(.1,float(actor.get("scale",1))*(1+math.sin(u*math.pi)*float(motion.get("squash",0))))
+        im=im.resize((max(1,int(im.width*scale*zoom)),max(1,int(im.height*scale*zoom))),Image.Resampling.LANCZOS)
+        px=int(cx+(x-cx)*zoom+dx-im.width/2); py=int(cy+(y-cy)*zoom+dy-im.height+bounce)
+        frame.paste(im,(px,py),im)
+    # Foreground props and hand-drawn speech balloons.
+    for prop in active.get("props",[]):
+        x=int(float(prop.get("x",.5))*w); y=int(float(prop.get("y",.5))*h)
+        text=prop.get("text","")
+        f=_font(max(18,int(w*.03)))
+        if text:
+            box=draw.textbbox((x,y),text,font=f)
+            draw.rounded_rectangle((box[0]-14,box[1]-12,box[2]+14,box[3]+12),radius=18,fill=prop.get("color","#fff2b3"),outline="#141820",width=3)
+            draw.text((x,y),text,font=f,fill="#141820")
+    return frame
+
+def render(project_id: str, quality: str="preview") -> dict:
+    p=validate_project(load_project(project_id))
+    if quality not in ("preview","final"): raise ValueError("quality must be preview or final")
+    ffmpeg=shutil.which("ffmpeg")
+    if not ffmpeg: raise RuntimeError("ffmpeg executable not found")
+    digest=hashlib.sha256(json.dumps(p,sort_keys=True).encode()).hexdigest()[:16]
+    outdir=root()/"renders"; outdir.mkdir(exist_ok=True)
+    output=outdir/f"{project_id}-{quality}-{digest}.mp4"
+    if output.exists(): return {"project_id":project_id,"output_path":str(output),"cached":True,"duration":p["duration"],"fps":p["fps"],"width":WIDTHS[p["aspect_ratio"]][0],"height":WIDTHS[p["aspect_ratio"]][1]}
+    w,h=WIDTHS[p["aspect_ratio"]]
+    fps=min(p["fps"],15) if quality=="preview" else p["fps"]
+    if quality=="preview": w//=2; h//=2
+    assets=root()/"assets"/project_id; assets.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="anim-") as temp:
+        raw=Path(temp)/"frames.rgb"
+        # Raw frames avoid thousands of temporary PNG files and reduce filesystem overhead.
+        with raw.open("wb") as stream:
+            total=math.ceil(p["duration"]*fps)
+            for i in range(total):
+                frame=_draw_frame(p,i/fps,assets).resize((w,h),Image.Resampling.LANCZOS)
+                stream.write(frame.tobytes())
+        cmd=[ffmpeg,"-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(fps),"-i",str(raw)]
+        audio=p.get("audio_file")
+        if audio:
+            ap=(assets/audio).resolve()
+            if assets.resolve() not in ap.parents or not ap.exists(): raise ValueError("Audio file not found")
+            cmd += ["-i",str(ap),"-shortest"]
+        else: cmd += ["-an"]
+        cmd += ["-c:v","libx264","-preset","ultrafast" if quality=="preview" else "veryfast","-crf","28" if quality=="preview" else "20","-pix_fmt","yuv420p"]
+        if audio: cmd += ["-c:a","aac","-b:a","128k"]
+        cmd += ["-movflags","+faststart",str(output)]
+        subprocess.run(cmd,check=True,capture_output=True,timeout=max(60,int(p["duration"]*fps*2)))
+    return {"project_id":project_id,"output_path":str(output),"cached":False,"duration":p["duration"],"fps":fps,"width":w,"height":h,"size_bytes":output.stat().st_size}
