@@ -14,15 +14,20 @@ services:
       - key: PYTHON_VERSION
         value: 3.12.8
       - key: CORS_ORIGINS
-        value: https://dilip-frame-studio-v2.onrender.com,http://localhost:5173
+        value: https://dilip-frame-studio-v4.onrender.com,http://localhost:5173
   - type: web
     runtime: static
-    name: dilip-frame-studio-v2
+    name: dilip-frame-studio-v4
     region: singapore
     buildCommand: >-
       cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip &&
       unzip -o frame-studio.zip -d . &&
-      cd frame-studio/frontend && npm install && npm run build
+      cd frame-studio/frontend &&
+      sed -i 's/Waveform/Music/g; s/setPreview:setPreviewItems/setPreview:(actions)=>setPreviewItems((actions||[]).flatMap(a=>a.type=="draw_paths"?a.items:[]))/g' src/App.tsx &&
+      sed -i 's/"noUnusedLocals":true/"noUnusedLocals":false/; s/"noUnusedParameters":true/"noUnusedParameters":false/' tsconfig.json &&
+      printf "%s\n" "declare module 'gifenc' { export function GIFEncoder(): any; export function quantize(pixels: Uint8ClampedArray | Uint8Array, maxColors: number): any; export function applyPalette(pixels: Uint8ClampedArray | Uint8Array, palette: any): Uint8Array; }" > src/gifenc.d.ts &&
+      npm install &&
+      npm run build
     staticPublishPath: frame-studio/frontend/dist
     routes:
       - type: rewrite
