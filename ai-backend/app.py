@@ -249,6 +249,11 @@ class MCPEnvelope(BaseModel):
  method:str
  params:dict[str,Any]=Field(default_factory=dict)
 
+MCP_TOOLS.extend([
+ {"name":"frame_studio_pair_editor","description":"Pair the browser editor using its six-digit code. The browser keeps its session token private.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}},
+ {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}}
+])
+EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
 MCP_TOOLS=[
  {"name":"frame_studio_list_characters","description":"List built-in and user characters in Frame Studio.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
  {"name":"frame_studio_add_character","description":"Add a user character to Frame Studio. Supply a name and optional asset URL/data and rig parts.","inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":80},"asset_url":{"type":"string"},"asset_data":{"type":"string"},"parts":{"type":"array","items":{"type":"object"}},"metadata":{"type":"object"}},"required":["name"],"additionalProperties":False}},
@@ -275,7 +280,23 @@ async def mcp_endpoint(body:MCPEnvelope, x_agent_key:str|None=Header(default=Non
   name=body.params.get("name")
   args=body.params.get("arguments") or {}
   try:
-   if name=="frame_studio_list_characters":
+   if name=="frame_studio_pair_editor":
+    code=args.get("pairing_code","")
+    session=EDITOR_SESSIONS.get(code)
+    if not session or session["expires"]<time.time():
+     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pairing code is invalid or expired"}}
+    session["paired"]=True
+    result={"paired":True,"message":"Editor paired. The browser receives its own private session token."}
+   elif name=="frame_studio_editor_command":
+    code=args.get("pairing_code",""); session=EDITOR_SESSIONS.get(code)
+    if not session or not session.get("paired") or session["expires"]<time.time():
+     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pair the browser editor first; pairing code may have expired."}}
+    action=args.get("action"); payload=args.get("payload") or {}
+    command_id=str(uuid.uuid4())
+    session["commands"].append({"id":command_id,"action":action,"payload":payload,"created":time.time()})
+    if len(session["commands"])>100: session["commands"]=session["commands"][-100:]
+    result={"queued":True,"command_id":command_id,"action":action}
+   elif name=="frame_studio_list_characters":
     result=list_characters(x_agent_key)
    elif name=="frame_studio_add_character":
     result=add_character(CharacterIn.model_validate(args),x_agent_key)
@@ -302,3 +323,39 @@ async def mcp_endpoint(body:MCPEnvelope, x_agent_key:str|None=Header(default=Non
    log.exception("MCP tool call failed")
    return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":"Invalid tool arguments"}],"isError":True}}
  return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32601,"message":"Method not found"}}
+
+
+@app.post("/v1/editor/pairing")
+def create_editor_pairing():
+ import secrets
+ code=f"{secrets.randbelow(1000000):06d}"
+ for old_code in list(EDITOR_SESSIONS):
+  if EDITOR_SESSIONS[old_code]["expires"]<time.time(): EDITOR_SESSIONS.pop(old_code,None)
+ EDITOR_SESSIONS[code]={"token":secrets.token_urlsafe(32),"paired":False,"expires":time.time()+300,"commands":[],"results":[]}
+ return {"pairing_code":code,"expires_in":300}
+
+@app.get("/v1/editor/pairing/{code}")
+def poll_editor_pairing(code:str):
+ session=EDITOR_SESSIONS.get(code)
+ if not session or session["expires"]<time.time(): raise HTTPException(404,detail={"code":"PAIRING_EXPIRED","message":"Pairing code expired."})
+ if not session["paired"]: return {"paired":False}
+ return {"paired":True,"session_token":session["token"]}
+
+def editor_session(token:str|None):
+ if not token: raise HTTPException(401,detail={"code":"EDITOR_SESSION_REQUIRED","message":"A paired editor session token is required."})
+ for session in EDITOR_SESSIONS.values():
+  if session["token"]==token and session["paired"] and session["expires"]>=time.time(): return session
+ raise HTTPException(401,detail={"code":"EDITOR_SESSION_INVALID","message":"Editor session expired or invalid."})
+
+@app.get("/v1/editor/commands")
+def poll_editor_commands(x_editor_session:str|None=Header(default=None,alias="X-Editor-Session")):
+ session=editor_session(x_editor_session)
+ commands=session["commands"];session["commands"]=[]
+ return {"commands":commands}
+
+@app.post("/v1/editor/results")
+def report_editor_results(result:dict[str,Any],x_editor_session:str|None=Header(default=None,alias="X-Editor-Session")):
+ session=editor_session(x_editor_session)
+ session["results"].append({"result":result,"time":time.time()})
+ session["results"]=session["results"][-100:]
+ return {"accepted":True}
