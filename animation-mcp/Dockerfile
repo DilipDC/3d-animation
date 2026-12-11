@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-de
 WORKDIR /app
 COPY animation-mcp/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
-COPY animation-mcp/ ./animation_mcp/
+COPY animation-mcp/ ./
 RUN mkdir -p /tmp/animation-mcp
 ENV ANIMATION_MCP_DATA_DIR=/tmp/animation-mcp
 EXPOSE 10000
