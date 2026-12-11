@@ -159,7 +159,9 @@ def capabilities():
  {"name":"diagnose","description":"Return recent API errors and actionable diagnostics."}],
  "motions":sorted(MOTIONS),"expressions":sorted(EXPRESSIONS),"body_parts":sorted(PARTS)}
 @app.get("/v1/characters")
-def list_characters(): return {"characters":character_list(),"count":len(character_list())}
+def list_characters(x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
+ return {"characters":character_list(),"count":len(character_list())}
 @app.post("/v1/characters",status_code=201)
 def add_character(body:CharacterIn,x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
  require_agent(x_agent_key)
@@ -187,21 +189,24 @@ def admin_remove(cid:str,x_admin_key:str|None=Header(default=None,alias="X-Admin
  if any(c["id"]==cid for c in BUILT_INS): BUILT_INS[:]=[c for c in BUILT_INS if c["id"]!=cid];return {"removed":cid}
  raise HTTPException(404,detail={"code":"CHARACTER_NOT_FOUND","message":"No built-in character exists with that ID."})
 @app.post("/v1/characters/{cid}/animate")
-def animate(cid:str,body:MotionIn):
+def animate(cid:str,body:MotionIn,x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
  c=find_character(cid);plan=motion_plan(body)
  return {"character_id":cid,"character_name":c["name"],"plan":plan}
 @app.post("/v1/characters/{cid}/expression")
-def expression(cid:str,body:dict[str,Any]):
+def expression(cid:str,body:dict[str,Any],x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
  c=find_character(cid);value=body.get("expression")
  if value not in EXPRESSIONS: raise HTTPException(422,detail={"code":"INVALID_EXPRESSION","message":"Unsupported expression.","allowed":sorted(EXPRESSIONS)})
  return {"character_id":cid,"expression":value,"target_part":"face","preserve_character_identity":True}
 @app.post("/v1/characters/{cid}/parts/{part}/transform")
-def transform_part(cid:str,part:str,body:dict[str,Any]):
+def transform_part(cid:str,part:str,body:dict[str,Any],x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
  find_character(cid)
  if part not in PARTS: raise HTTPException(422,detail={"code":"INVALID_BODY_PART","message":"Unknown body part.","allowed":sorted(PARTS)})
  allowed={"x","y","rotation","scale_x","scale_y"}
  if not body or set(body)-allowed: raise HTTPException(422,detail={"code":"INVALID_TRANSFORM","message":"Use only x, y, rotation, scale_x and scale_y numeric values."})
- if any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in body.values()): raise HTTPException(422,detail={"code":"INVALID_TRANSFORM","message":"All transform values must be finite numbers."})
+ if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in body.values()): raise HTTPException(422,detail={"code":"INVALID_TRANSFORM","message":"All transform values must be finite numbers."})
  return {"character_id":cid,"part":part,"transform":body,"editable":True}
 @app.post("/v1/agent/execute")
 def execute(cmd:AgentCommand,x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
@@ -215,17 +220,18 @@ def execute(cmd:AgentCommand,x_agent_key:str|None=Header(default=None,alias="X-A
   return remove_character(cmd.character_id,x_agent_key)
  if cmd.action=="animate_character":
   if not cmd.character_id or not cmd.motion: raise HTTPException(422,detail={"code":"MISSING_ANIMATION_DATA","message":"Provide character_id and motion."})
-  return animate(cmd.character_id,cmd.motion)
+  return animate(cmd.character_id,cmd.motion,x_agent_key)
  if cmd.action=="set_expression":
   if not cmd.character_id: raise HTTPException(422,detail={"code":"MISSING_CHARACTER_ID","message":"Provide character_id."})
-  return expression(cmd.character_id,{"expression":cmd.expression})
+  return expression(cmd.character_id,{"expression":cmd.expression},x_agent_key)
  if cmd.action=="transform_part":
   if not cmd.character_id or not cmd.part or not cmd.transform: raise HTTPException(422,detail={"code":"MISSING_TRANSFORM_DATA","message":"Provide character_id, part and transform."})
-  return transform_part(cmd.character_id,cmd.part,cmd.transform)
+  return transform_part(cmd.character_id,cmd.part,cmd.transform,x_agent_key)
  if cmd.action=="diagnose": return {"recent_errors":errors[-30:],"count":len(errors)}
  raise HTTPException(400,detail={"code":"UNKNOWN_ACTION","message":"Unsupported agent action."})
 @app.get("/v1/diagnostics")
-def diagnostics_report():
+def diagnostics_report(x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
  return {"recent_errors":errors[-30:],"count":len(errors),"checks":{"agent_key_configured":bool(API_KEY),"admin_key_configured":bool(ADMIN_KEY),"storage":"ephemeral-memory"}}
 @app.exception_handler(HTTPException)
 async def http_error_handler(request:Request,exc:HTTPException):
