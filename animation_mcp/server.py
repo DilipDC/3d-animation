@@ -1,4 +1,5 @@
 import base64,json,os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from PIL import Image
 from mcp.server.fastmcp import FastMCP
@@ -123,7 +124,9 @@ def capabilities()->str:
 @mcp.prompt()
 def short_animation_prompt(story:str,seconds:int=20,aspect_ratio:str="9:16")->str:
  return f"Create a {seconds}s {aspect_ratio} 2D animation from: {story}. Plan 3-6 shots. Use anticipation, readable silhouettes, reaction holds, follow-through, expressive pose swaps, camera emphasis and dialogue-synced captions. Reuse supplied assets."
-async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","authentication":"none"})
+
+async def health(req):
+ return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","authentication":"none"})
 
 async def download(req):
  n=Path(req.path_params["name"]).name
@@ -132,17 +135,18 @@ async def download(req):
   if f.exists():return FileResponse(f,media_type="video/mp4",filename=n)
  return JSONResponse({"error":"not found"},404)
 
-def make_http_app():
- return Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())])
-
-async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","authentication":"none"})
-
-async def download(req):
- n=Path(req.path_params["name"]).name
- for d in root().glob("*/renders"):
-  f=d/n
-  if f.exists():return FileResponse(f,media_type="video/mp4",filename=n)
- return JSONResponse({"error":"not found"},404)
+@asynccontextmanager
+async def lifespan(app):
+ async with mcp.session_manager.run():
+  yield
 
 def make_http_app():
- return Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())])
+ return Starlette(
+  routes=[
+   Route("/",health,methods=["GET","HEAD"]),
+   Route("/health",health),
+   Route("/renders/{name:str}",download),
+   Mount("/",app=mcp.streamable_http_app())
+  ],
+  lifespan=lifespan
+)
