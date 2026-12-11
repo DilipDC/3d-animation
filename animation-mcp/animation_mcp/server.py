@@ -132,6 +132,6 @@ def main():
     else:
         host=os.getenv("HOST","0.0.0.0"); port=int(os.getenv("PORT","10000"))
         mcp.settings.host=host; mcp.settings.port=port
-        mcp.run(transport="streamable-http",path="/mcp")
+        mcp.run(transport="streamable-http")
 
 if __name__=="__main__": main()
