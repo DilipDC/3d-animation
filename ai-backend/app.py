@@ -1,0 +1,210 @@
+from __future__ import annotations
+import os, time, uuid, math, logging
+from typing import Any, Literal
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, ConfigDict
+
+logging.basicConfig(level=logging.INFO)
+log=logging.getLogger("frame-studio-ai")
+APP_VERSION="1.0.0"
+API_KEY=os.getenv("FRAME_STUDIO_AGENT_KEY","")
+ADMIN_KEY=os.getenv("FRAME_STUDIO_ADMIN_KEY","")
+ORIGINS=[x.strip() for x in os.getenv("CORS_ORIGINS","https://dilip-frame-studio-manual.onrender.com").split(",") if x.strip()]
+
+app=FastAPI(title="Frame Studio AI Control API",version=APP_VERSION,description="Model-neutral tools for character libraries, 2D rig motion, expressions, animation planning and diagnostics. This API does not alter editor UI or canvas design.")
+app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE","OPTIONS"],allow_headers=["Content-Type","Authorization","X-Agent-Key","X-Admin-Key"])
+
+# The starter cast is immutable to ordinary users. Replace or extend this registry
+# through the privileged admin route; custom user characters remain separate.
+BUILT_INS=[
+ {"id":"core-girlfriend","name":"Dilip's Girlfriend","kind":"built_in","protected":True},
+ {"id":"core-best-friend","name":"Dilip's Best Friend","kind":"built_in","protected":True},
+ {"id":"core-close-girlfriend","name":"Dilip's Close Girlfriend","kind":"built_in","protected":True},
+ {"id":"npc-arjun","name":"Arjun","kind":"built_in","protected":True},
+ {"id":"npc-kavya","name":"Kavya","kind":"built_in","protected":True},
+ {"id":"npc-rohan","name":"Rohan","kind":"built_in","protected":True},
+ {"id":"npc-meera","name":"Meera","kind":"built_in","protected":True},
+ {"id":"npc-vikram","name":"Vikram","kind":"built_in","protected":True},
+]
+# Ephemeral in-process registry. Deploy with a persistent database before relying on
+# server-side storage across restarts; clients may continue to store custom assets locally.
+custom_characters:dict[str,dict[str,Any]]={}
+admin_characters:dict[str,dict[str,Any]]={}
+errors:list[dict[str,Any]]=[]
+MOTIONS={"idle","walk","run","jump","dance","wave","talk","blink","shake","nod","turn","custom"}
+EXPRESSIONS={"neutral","happy","laugh","sad","angry","surprised","worried","blink","talking"}
+PARTS={"head","face","expression","neck","torso","pelvis","upper_arm_l","forearm_l","hand_l","upper_arm_r","forearm_r","hand_r","thigh_l","lower_leg_l","foot_l","thigh_r","lower_leg_r","foot_r"}
+
+class CharacterIn(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ name:str=Field(min_length=1,max_length=80)
+ asset_url:str|None=None
+ asset_data:str|None=None
+ parts:list[dict[str,Any]]=Field(default_factory=list)
+ metadata:dict[str,Any]=Field(default_factory=dict)
+class MotionIn(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ motion:Literal["idle","walk","run","jump","dance","wave","talk","blink","shake","nod","turn","custom"]
+ duration_ms:int=Field(default=1000,ge=100,le=120000)
+ intensity:float=Field(default=1,ge=0,le=2)
+ speed:float=Field(default=1,ge=.1,le=5)
+ loop:bool=False
+ expression:str|None=None
+ part_transforms:dict[str,dict[str,float]]=Field(default_factory=dict)
+class AgentCommand(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ action:Literal["list_characters","add_character","remove_character","animate_character","set_expression","transform_part","diagnose"]
+ character_id:str|None=None
+ character:CharacterIn|None=None
+ motion:MotionIn|None=None
+ expression:str|None=None
+ part:str|None=None
+ transform:dict[str,float]|None=None
+class AdminCharacter(BaseModel):
+ model_config=ConfigDict(extra="forbid")
+ id:str|None=None
+ name:str=Field(min_length=1,max_length=80)
+ asset_url:str|None=None
+ asset_data:str|None=None
+ parts:list[dict[str,Any]]=Field(default_factory=list)
+ metadata:dict[str,Any]=Field(default_factory=dict)
+
+def require_agent(key:str|None):
+ if not API_KEY or key!=API_KEY: raise HTTPException(401,detail={"code":"AGENT_AUTH_REQUIRED","message":"Set FRAME_STUDIO_AGENT_KEY on the service and send it as X-Agent-Key."})
+def require_admin(key:str|None):
+ if not ADMIN_KEY or key!=ADMIN_KEY: raise HTTPException(403,detail={"code":"ADMIN_AUTH_REQUIRED","message":"Only the privileged AI administrator can modify protected built-in characters."})
+def find_character(cid:str):
+ for c in BUILT_INS:
+  if c["id"]==cid:return c
+ if cid in admin_characters:return admin_characters[cid]
+ if cid in custom_characters:return custom_characters[cid]
+ raise HTTPException(404,detail={"code":"CHARACTER_NOT_FOUND","message":f"Character '{cid}' was not found."})
+def character_list():
+ return [*BUILT_INS,*admin_characters.values(),*custom_characters.values()]
+def motion_plan(req:MotionIn):
+ m=req.motion; a=req.intensity; s=req.speed
+ # Relative normalized joint offsets; renderer/agent maps these to its own rig coordinates.
+ poses={
+ "idle":{"head":{"rotation":0},"torso":{"rotation":0},"hand_l":{"rotation":-3},"hand_r":{"rotation":3}},
+ "walk":{"torso":{"y":-0.025*a},"upper_arm_l":{"rotation":-24*a},"upper_arm_r":{"rotation":24*a},"thigh_l":{"rotation":28*a},"thigh_r":{"rotation":-28*a},"lower_leg_l":{"rotation":12*a},"lower_leg_r":{"rotation":-12*a}},
+ "run":{"torso":{"rotation":-7*a},"upper_arm_l":{"rotation":-48*a},"upper_arm_r":{"rotation":48*a},"thigh_l":{"rotation":48*a},"thigh_r":{"rotation":-48*a},"lower_leg_l":{"rotation":32*a},"lower_leg_r":{"rotation":-32*a}},
+ "jump":{"torso":{"y":-0.18*a},"upper_arm_l":{"rotation":-65*a},"upper_arm_r":{"rotation":65*a},"thigh_l":{"rotation":-18*a},"thigh_r":{"rotation":18*a}},
+ "dance":{"torso":{"rotation":8*a},"upper_arm_l":{"rotation":-70*a},"upper_arm_r":{"rotation":70*a},"hand_l":{"rotation":25*a},"hand_r":{"rotation":-25*a},"thigh_l":{"rotation":18*a},"thigh_r":{"rotation":-18*a}},
+ "wave":{"upper_arm_r":{"rotation":-45*a},"forearm_r":{"rotation":-80*a},"hand_r":{"rotation":25*a},"head":{"rotation":5*a}},
+ "talk":{"head":{"rotation":3*a},"hand_r":{"rotation":-18*a},"forearm_r":{"rotation":-22*a}},
+ "blink":{"expression":{"preset":"blink"}},
+ "shake":{"head":{"rotation":8*a},"torso":{"rotation":2*a}},
+ "nod":{"head":{"rotation":-12*a}},
+ "turn":{"head":{"rotation":25*a},"torso":{"rotation":12*a}},
+ "custom":req.part_transforms
+ }
+ keys=poses[m]
+ return {"motion":m,"duration_ms":req.duration_ms,"speed":s,"loop":req.loop,"intensity":a,"keyframes":[{"time_ms":0,"parts":{}},{"time_ms":req.duration_ms//2,"parts":keys},{"time_ms":req.duration_ms,"parts":{} }],"expression":req.expression,"notes":"Apply as rig keyframes. Preserve original artwork; do not flatten or redraw the source character."}
+
+@app.middleware("http")
+async def diagnostics(request:Request,call_next):
+ start=time.time()
+ try:
+  response=await call_next(request)
+  if response.status_code>=400:
+   errors.append({"time":time.time(),"path":request.url.path,"method":request.method,"status":response.status_code})
+   del errors[:-100]
+  response.headers["X-Frame-Studio-API"]=APP_VERSION
+  return response
+ except Exception as exc:
+  log.exception("Unhandled API error")
+  errors.append({"time":time.time(),"path":request.url.path,"method":request.method,"status":500,"type":type(exc).__name__})
+  del errors[:-100]
+  return JSONResponse(status_code=500,content={"error":{"code":"INTERNAL_ERROR","message":"The AI control service encountered an unexpected error.","request_id":str(uuid.uuid4()),"suggestion":"Retry once. If it continues, share the request ID with support."}})
+@app.get("/")
+def root(): return {"service":"Frame Studio AI Control API","version":APP_VERSION,"docs":"/docs","health":"/health"}
+@app.get("/health")
+def health(): return {"status":"ok","version":APP_VERSION,"agent_auth_configured":bool(API_KEY),"admin_auth_configured":bool(ADMIN_KEY),"storage":"ephemeral-memory","features":["character-registry","protected-built-ins","agent-commands","rig-keyframes","expressions","diagnostics"]}
+@app.get("/v1/capabilities")
+def capabilities():
+ return {"protocol":"frame-studio-agent-tools-v1","ui_mutations":False,"canvas_or_design_changed":False,"tools":[
+ {"name":"list_characters","description":"List protected built-in, admin-managed and user-added characters."},
+ {"name":"add_character","description":"Add a user character; requires X-Agent-Key."},
+ {"name":"remove_character","description":"Remove only a user-added character; built-ins are protected."},
+ {"name":"admin_add_builtin","description":"Privileged AI administrator adds a built-in character; requires X-Admin-Key."},
+ {"name":"admin_remove_builtin","description":"Privileged AI administrator removes an admin-managed or protected built-in character; requires X-Admin-Key."},
+ {"name":"animate_character","description":"Generate editable character-rig keyframes for walking, running, jumping, dancing, waving, talking, blinking, shaking, nodding and turning."},
+ {"name":"set_expression","description":"Set a facial expression preset."},
+ {"name":"transform_part","description":"Move, rotate or scale a named body part."},
+ {"name":"diagnose","description":"Return recent API errors and actionable diagnostics."}],
+ "motions":sorted(MOTIONS),"expressions":sorted(EXPRESSIONS),"body_parts":sorted(PARTS)}
+@app.get("/v1/characters")
+def list_characters(): return {"characters":character_list(),"count":len(character_list())}
+@app.post("/v1/characters",status_code=201)
+def add_character(body:CharacterIn,x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
+ cid="user-"+uuid.uuid4().hex[:12]
+ c={"id":cid,"name":body.name,"kind":"user","protected":False,"asset_url":body.asset_url,"asset_data":body.asset_data,"parts":body.parts,"metadata":body.metadata}
+ custom_characters[cid]=c
+ return {"character":c,"message":"User character added."}
+@app.delete("/v1/characters/{cid}")
+def remove_character(cid:str,x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key); c=find_character(cid)
+ if c.get("kind")!="user": raise HTTPException(403,detail={"code":"PROTECTED_CHARACTER","message":"This character is protected. Only the privileged AI administrator may modify built-in characters."})
+ del custom_characters[cid]
+ return {"removed":cid}
+@app.post("/v1/admin/characters",status_code=201)
+def admin_add(body:AdminCharacter,x_admin_key:str|None=Header(default=None,alias="X-Admin-Key")):
+ require_admin(x_admin_key); cid=body.id or "ai-core-"+uuid.uuid4().hex[:10]
+ if any(c["id"]==cid for c in character_list()): raise HTTPException(409,detail={"code":"CHARACTER_ID_EXISTS","message":"That character ID already exists."})
+ c={"id":cid,"name":body.name,"kind":"built_in","protected":True,"asset_url":body.asset_url,"asset_data":body.asset_data,"parts":body.parts,"metadata":body.metadata}
+ admin_characters[cid]=c
+ return {"character":c}
+@app.delete("/v1/admin/characters/{cid}")
+def admin_remove(cid:str,x_admin_key:str|None=Header(default=None,alias="X-Admin-Key")):
+ require_admin(x_admin_key)
+ if cid in admin_characters: del admin_characters[cid];return {"removed":cid}
+ if any(c["id"]==cid for c in BUILT_INS): BUILT_INS[:]=[c for c in BUILT_INS if c["id"]!=cid];return {"removed":cid}
+ raise HTTPException(404,detail={"code":"CHARACTER_NOT_FOUND","message":"No built-in character exists with that ID."})
+@app.post("/v1/characters/{cid}/animate")
+def animate(cid:str,body:MotionIn):
+ c=find_character(cid);plan=motion_plan(body)
+ return {"character_id":cid,"character_name":c["name"],"plan":plan}
+@app.post("/v1/characters/{cid}/expression")
+def expression(cid:str,body:dict[str,Any]):
+ c=find_character(cid);value=body.get("expression")
+ if value not in EXPRESSIONS: raise HTTPException(422,detail={"code":"INVALID_EXPRESSION","message":"Unsupported expression.","allowed":sorted(EXPRESSIONS)})
+ return {"character_id":cid,"expression":value,"target_part":"face","preserve_character_identity":True}
+@app.post("/v1/characters/{cid}/parts/{part}/transform")
+def transform_part(cid:str,part:str,body:dict[str,Any]):
+ find_character(cid)
+ if part not in PARTS: raise HTTPException(422,detail={"code":"INVALID_BODY_PART","message":"Unknown body part.","allowed":sorted(PARTS)})
+ allowed={"x","y","rotation","scale_x","scale_y"}
+ if not body or set(body)-allowed: raise HTTPException(422,detail={"code":"INVALID_TRANSFORM","message":"Use only x, y, rotation, scale_x and scale_y numeric values."})
+ if any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in body.values()): raise HTTPException(422,detail={"code":"INVALID_TRANSFORM","message":"All transform values must be finite numbers."})
+ return {"character_id":cid,"part":part,"transform":body,"editable":True}
+@app.post("/v1/agent/execute")
+def execute(cmd:AgentCommand,x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
+ if cmd.action=="list_characters": return {"characters":character_list()}
+ if cmd.action=="add_character":
+  if not cmd.character: raise HTTPException(422,detail={"code":"MISSING_CHARACTER","message":"Provide character details."})
+  return add_character(cmd.character,x_agent_key)
+ if cmd.action=="remove_character":
+  if not cmd.character_id: raise HTTPException(422,detail={"code":"MISSING_CHARACTER_ID","message":"Provide character_id."})
+  return remove_character(cmd.character_id,x_agent_key)
+ if cmd.action=="animate_character":
+  if not cmd.character_id or not cmd.motion: raise HTTPException(422,detail={"code":"MISSING_ANIMATION_DATA","message":"Provide character_id and motion."})
+  return animate(cmd.character_id,cmd.motion)
+ if cmd.action=="set_expression":
+  if not cmd.character_id: raise HTTPException(422,detail={"code":"MISSING_CHARACTER_ID","message":"Provide character_id."})
+  return expression(cmd.character_id,{"expression":cmd.expression})
+ if cmd.action=="transform_part":
+  if not cmd.character_id or not cmd.part or not cmd.transform: raise HTTPException(422,detail={"code":"MISSING_TRANSFORM_DATA","message":"Provide character_id, part and transform."})
+  return transform_part(cmd.character_id,cmd.part,cmd.transform)
+ if cmd.action=="diagnose": return {"recent_errors":errors[-30:],"count":len(errors)}
+ raise HTTPException(400,detail={"code":"UNKNOWN_ACTION","message":"Unsupported agent action."})
+@app.get("/v1/diagnostics")
+def diagnostics_report():
+ return {"recent_errors":errors[-30:],"count":len(errors),"checks":{"agent_key_configured":bool(API_KEY),"admin_key_configured":bool(ADMIN_KEY),"storage":"ephemeral-memory"}}
+@app.exception_handler(HTTPException)
+async def http_error_handler(request:Request,exc:HTTPException):
+ detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
+ return JSONResponse(status_code=exc.status_code,content={"error":{"code":detail.get("code","REQUEST_ERROR"),**detail,"path":request.url.path}})
