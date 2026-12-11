@@ -105,6 +105,69 @@ body{background:#080d14;color:var(--text)}.top{height:58px;background:#0d1521;bo
 .rig-controls input[type=range]{width:100px}.rig-note{font-size:11px;line-height:1.45;color:#a8bad0;margin:8px 0}
 @media(max-width:560px){#animatedDrawings{padding:5px}.rig-card{padding:9px;border-radius:12px}.rig-controls{gap:5px}.rig-controls button{padding:7px}.rig-controls input[type=range]{width:82px}#rigCanvas{max-height:54dvh}}
 
+
+/* FRAME STUDIO visual refresh: colour, depth and motion only */
+:root{
+ --bg:#090d18;--panel:#111827;--panel2:#182338;--line:#2a3854;
+ --muted:#9aaac4;--text:#f3f6ff;--blue:#8b7cff;--cyan:#55e0d0;--orange:#ffb86b;
+ --accent:#8b7cff;--accent2:#55e0d0;
+}
+body{background:var(--bg);color:var(--text)}
+.top{background:linear-gradient(110deg,#111a2c 0%,#17172d 55%,#10242b 100%);border-bottom:1px solid #34415f;box-shadow:0 5px 24px #0004}
+.brand b{color:var(--accent2);text-shadow:0 0 18px #55e0d055}
+.workspace{background:var(--bg)}
+.tools{background:linear-gradient(180deg,#121b2d,#0e1725);border-color:#2d3b59}
+.tool{background:#1a2740;border-color:#30415f;color:#dce5ff;transition:transform .18s ease,background .2s ease,border-color .2s ease,box-shadow .2s ease}
+.tool:hover{transform:translateY(-2px);background:#28365a;border-color:var(--accent);box-shadow:0 5px 16px #8b7cff26}
+.tool.active{background:linear-gradient(135deg,#5147a8,#286e91);border-color:#a99eff;box-shadow:0 0 0 2px #8b7cff22}
+button,.section-toggle,.frame,.layerrow,.rig-card,.guide-card,.image-card{transition:background-color .2s ease,border-color .2s ease,color .2s ease,box-shadow .22s ease,transform .18s ease,opacity .2s ease}
+button{background:linear-gradient(145deg,#202d48,#19253a);border-color:#354765;color:#eef2ff;border-radius:9px}
+button:hover{background:linear-gradient(145deg,#304366,#233653);border-color:#8b7cff;box-shadow:0 5px 15px #0003}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,select:focus-visible,.section-toggle:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+button.active,.primary{background:linear-gradient(115deg,#6556c9,#287e9b)!important;border-color:#a99cff!important;color:#fff}
+.top button,.timehead button{background:linear-gradient(145deg,#263653,#1b2940);border-color:#405474}
+.projectname{background:#101a2d!important;border-color:#3a4968!important}
+.canvasArea{background:#090f1b}
+.canvasbar,.timehead{background:linear-gradient(90deg,#17243a,#151d31);border-color:#30405d}
+.canvasbar button:hover,.timehead button:hover{transform:translateY(-1px)}
+.stagewrap{background-color:#0b1020;background-image:linear-gradient(45deg,#151e32 25%,transparent 25%),linear-gradient(-45deg,#151e32 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#151e32 75%),linear-gradient(-45deg,transparent 75%,#151e32 75%)}
+.stagebox{box-shadow:0 14px 55px #0009,0 0 0 1px #9a8cff18}
+.inspector{background:linear-gradient(180deg,#141e31,#101827);border-color:#30405d}
+.section{background:linear-gradient(145deg,#19263d,#141f32);border-color:#30415e;box-shadow:0 3px 12px #0002}
+.section:hover{border-color:#52658d}
+.section-toggle{border-radius:8px;color:#dce7ff}
+.section-toggle:hover{background:#253653}
+.section-toggle[aria-expanded="true"]{background:linear-gradient(100deg,#332e62,#1c4254);border-color:#7468c7;color:#fff;box-shadow:inset 3px 0 0 var(--accent2)}
+.section-chevron{transition:transform .22s ease,color .2s ease}
+.section-toggle[aria-expanded="true"] .section-chevron{transform:rotate(180deg);color:var(--accent2)}
+.section-body:not([hidden]){animation:studioPanelIn .22s ease both}
+.section h3,.section-toggle span:first-child{color:#b9c9e7}
+.inspector input:not([type=checkbox]):not([type=range]),.inspector select,.canvasbar select{background:#0e1728;border-color:#354765;color:#f0f4ff}
+input[type=range]{accent-color:var(--accent)}
+input[type=checkbox]{accent-color:var(--accent2)}
+.color-picker-main,.color-palette,.color-hex{border-color:#354765}
+.color-swatch:hover{transform:scale(1.12);box-shadow:0 0 0 2px #a99cff77}
+.timeline{background:linear-gradient(180deg,#141f32,#101827);border-color:#30405d}
+.frames{scrollbar-color:#56658a #111a2b;scrollbar-width:thin}
+.frame{background:linear-gradient(145deg,#202f4b,#17243a);border-color:#354968}
+.frame:hover{transform:translateY(-3px);border-color:#8b7cff;box-shadow:0 7px 18px #0005}
+.frame.selected{background:linear-gradient(145deg,#34346a,#1b4a61);border-color:#a99cff;box-shadow:0 0 0 2px #8b7cff33,0 7px 20px #0005}
+.audioRow{background:#111b2c;border-color:#30405d}
+.audioRow button{background:#253957}
+#animatedDrawings{background:#050817eF;backdrop-filter:blur(9px)}
+.rig-card{background:linear-gradient(145deg,#18243a,#101a2a);border-color:#6570a6;box-shadow:0 24px 90px #000c}
+#rigCanvas{border-color:#495b81;box-shadow:inset 0 0 35px #0005}
+.toast{background:linear-gradient(110deg,#34316d,#1b5360);border-color:#8b7cff;box-shadow:0 8px 30px #0006}
+#agentPanel,.guide-card,.image-card{background:linear-gradient(145deg,#19263d,#101a2a);border-color:#52648a}
+.layerrow:hover{border-color:#8b7cff;background:#202d48}
+@keyframes studioPanelIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes studioModalIn{from{opacity:0;transform:translateY(9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+#animatedDrawings.open .rig-card{animation:studioModalIn .24s ease both}
+#quickGuide[style*="grid"],#imageEditor[style*="grid"]{animation:studioPanelIn .2s ease both}
+@media(hover:none){button:hover,.tool:hover,.frame:hover{transform:none;box-shadow:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
 </style></head><body>
 <header class="top"><div class="brand">FRAME <b>STUDIO</b></div><input id="projectName" class="projectname" value="Untitled animation" aria-label="Project name"><button id="newProject">New</button><button id="saveProject">Save</button><button id="openProject">Open</button><input id="projectFile" type="file" accept=".json,application/json" hidden><button id="undo">↶</button><button id="redo">↷</button><div class="spacer"></div><button id="helpNew">Help</button><button id="agentConnect">AI Link</button><span class="status" id="apiStatus">Ready</span><button id="exportVideo" class="primary">Export</button></header>
 <main class="workspace">
