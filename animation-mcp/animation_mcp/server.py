@@ -158,14 +158,30 @@ def set_scene_camera(project_id: str, scene_id: str, x: float=0, y: float=0, zoo
     scene["camera"]={"x":x,"y":y,"zoom":zoom,"shake":shake}; save_project(p); return scene["camera"]
 
 @mcp.tool()
-def attach_audio(project_id: str, filename: str, audio_base64: str) -> dict:
+def set_scene_transition(project_id: str, scene_id: str, transition: str="fade", duration: float=0.35) -> dict:
+    """Set a scene transition: cut or timed fade in/out to black."""
+    if transition not in {"cut","fade"}: raise ValueError("transition must be cut or fade")
+    if not .05<=duration<=2: raise ValueError("transition duration must be between 0.05 and 2 seconds")
+    p=load_project(_safe_id(project_id)); scene=next((s for s in p["scenes"] if s["id"]==scene_id),None)
+    if not scene: raise ValueError("Scene not found")
+    if duration*2>float(scene["duration"]): raise ValueError("Fade duration cannot exceed half the scene duration")
+    scene["transition"]=transition
+    scene["transition_duration"]=duration
+    save_project(p)
+    return {"scene_id":scene_id,"transition":transition,"duration":duration}
+
+@mcp.tool()
+def attach_audio(project_id: str, filename: str, audio_base64: str, start_seconds: float=0.0, volume: float=1.0) -> dict:
     """Attach an audio file (MP3, WAV, M4A or AAC) to the project for soundtrack/voiceover muxing."""
     p=load_project(_safe_id(project_id)); raw=base64.b64decode(audio_base64,validate=True)
     if len(raw)>20*1024*1024: raise ValueError("Audio upload limit is 20 MB")
+    if not 0<=start_seconds<=p["duration"]: raise ValueError("start_seconds must be within the project duration")
+    if not 0<=volume<=2: raise ValueError("volume must be between 0 and 2")
     ext=Path(filename).suffix.lower()
     if ext not in {".mp3",".wav",".m4a",".aac"}: raise ValueError("Unsupported audio type")
-    safe=f"audio{ext}"; (_asset_dir(p["id"])/safe).write_bytes(raw); p["audio_file"]=safe; save_project(p)
-    return {"project_id":p["id"],"audio_file":safe,"bytes":len(raw)}
+    safe=f"audio{ext}"; (_asset_dir(p["id"])/safe).write_bytes(raw)
+    p["audio_file"]=safe; p["audio_start"]=start_seconds; p["audio_volume"]=volume; save_project(p)
+    return {"project_id":p["id"],"audio_file":safe,"bytes":len(raw),"start_seconds":start_seconds,"volume":volume}
 
 @mcp.tool()
 def render_video(project_id: str, quality: str="preview") -> dict:
