@@ -139,3 +139,38 @@ def test_mcp_does_not_expose_privileged_admin_mutations(client):
     assert response.status_code == 200
     assert response.json()["error"]["code"] == -32602
     assert client.get("/v1/characters", headers=auth()).json()["characters"][0]["id"] == "core-girlfriend"
+
+
+def test_browser_pairing_and_live_command_relay(client):
+    created = client.post("/v1/editor/pairing", json={})
+    assert created.status_code == 200
+    code = created.json()["pairing_code"]
+    assert len(code) == 6
+    assert client.get(f"/v1/editor/pairing/{code}").json()["paired"] is False
+    paired = client.post("/mcp", headers=auth(), json={
+        "jsonrpc": "2.0", "id": 10, "method": "tools/call",
+        "params": {"name": "frame_studio_pair_editor", "arguments": {"pairing_code": code}}
+    })
+    assert paired.status_code == 200
+    assert paired.json()["result"]["structuredContent"]["paired"] is True
+    token = client.get(f"/v1/editor/pairing/{code}").json()["session_token"]
+    headers = {"X-Editor-Session": token}
+    queued = client.post("/mcp", headers=auth(), json={
+        "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+        "params": {"name": "frame_studio_editor_command", "arguments": {"pairing_code": code, "action": "add_frame"}}
+    })
+    assert queued.status_code == 200
+    assert queued.json()["result"]["structuredContent"]["queued"] is True
+    commands = client.get("/v1/editor/commands", headers=headers)
+    assert commands.json()["commands"][0]["action"] == "add_frame"
+    assert client.post("/v1/editor/results", headers=headers, json={"id": "test", "ok": True}).status_code == 200
+    results = client.post("/mcp", headers=auth(), json={
+        "jsonrpc": "2.0", "id": 12, "method": "tools/call",
+        "params": {"name": "frame_studio_editor_results", "arguments": {"pairing_code": code}}
+    })
+    assert results.json()["result"]["structuredContent"]["results"][-1]["result"]["ok"] is True
+
+
+def test_editor_commands_require_private_session(client):
+    assert client.get("/v1/editor/commands").status_code == 401
+    assert client.post("/v1/editor/results", json={"ok": True}).status_code == 401
