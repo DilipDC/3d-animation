@@ -31,6 +31,19 @@ body{background:#080d14;color:var(--text)}.top{height:58px;background:#0d1521;bo
 
 @media(max-width:850px){.workspace{grid-template-columns:50px minmax(0,1fr);grid-template-rows:minmax(230px,1fr) 170px 165px}.tools{grid-row:1/4;padding:7px 3px}.tool{width:42px;height:38px}.inspector{grid-column:2;grid-row:3;border-left:0;border-top:1px solid var(--line)}.top{gap:4px;padding:0 6px}.top button{padding:6px 8px}.projectname{width:100px}}
 @media(max-width:560px){.workspace{grid-template-rows:minmax(220px,1fr) 150px 150px}.brand{font-size:11px}.top .status{display:none}.top button{font-size:10px}.inspector{grid-template-columns:1fr 1fr;padding:7px}.section{padding:8px}.canvasbar{overflow:auto}}
+
+/* Simple single-open inspector accordion */
+.inspector{display:block!important}
+.inspector .section{padding:0!important;margin:0 0 8px!important;border:1px solid #2b4059!important;border-radius:10px!important;background:#142132;overflow:hidden}
+.inspector .section-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;border:0!important;border-radius:0!important;background:#17283d!important;padding:13px 12px!important;color:#eaf3ff;font-weight:700;font-size:11px;letter-spacing:.65px}
+.inspector .section-toggle:hover{background:#1d3450!important}
+.inspector .section-toggle[aria-expanded="true"]{background:#1b3550!important;color:#fff}
+.inspector .section-toggle .section-chevron{font-size:15px;color:#8fbfff;transition:transform .16s}
+.inspector .section-toggle[aria-expanded="true"] .section-chevron{transform:rotate(180deg)}
+.inspector .section-body{padding:10px 11px 12px;border-top:1px solid #2b4059}
+.inspector .section-body[hidden]{display:none!important}
+.inspector .section h3{margin:0}
+@media(max-width:850px){.inspector{display:block!important;grid-template-columns:none!important;overflow:auto}.inspector .section{margin-bottom:7px!important}}
 </style></head><body>
 <header class="top"><div class="brand">FRAME <b>STUDIO</b></div><input id="projectName" class="projectname" value="Untitled animation" aria-label="Project name"><button id="newProject">New</button><button id="saveProject">Save</button><button id="openProject">Open</button><input id="projectFile" type="file" accept=".json,application/json" hidden><button id="undo">↶</button><button id="redo">↷</button><div class="spacer"></div><button id="helpNew">Help</button><button id="agentConnect">AI Link</button><span class="status" id="apiStatus">Ready</span><button id="exportVideo" class="primary">Export</button></header>
 <main class="workspace">
@@ -161,7 +174,36 @@ $('projectName').oninput=()=>{projectName=$('projectName').value;autosave()};
 $('zoom').onchange=resizeStage;document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('undo').click();return}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();$('redo').click();return}if(e.code==='Space'){e.preventDefault();playing?stop():play()}if(e.key==='b'||e.key==='B')setTool('pen');if(e.key==='e'||e.key==='E')setTool('eraser');if(e.key==='ArrowLeft')loadFrame(current-1);if(e.key==='ArrowRight')loadFrame(current+1);if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();exportJSON()}});
 window.addEventListener('resize',resizeStage);if(!localStorage.getItem('frameStudioGuideSeen')){$('quickGuide').style.display='grid';localStorage.setItem('frameStudioGuideSeen','1')}
 async function checkApi(){try{const r=await fetch('https://dilip-frame-studio-api-v2.onrender.com/health',{signal:AbortSignal.timeout(5000)});$('apiStatus').textContent=r.ok?'API connected':'API responding with error'}catch(e){$('apiStatus').textContent='Editor ready · API offline or waking'}}
-initStage();frames=[{layers:artLayers.map(l=>l.toJSON()),hold:1,transition:'cut',background,preview:stage.toDataURL({pixelRatio:.25})}];renderFrames();checkApi();
+
+function setupInspectorAccordion(){
+ const sections=Array.from(document.querySelectorAll('.inspector > .section'));
+ sections.forEach((section,index)=>{
+  const heading=section.querySelector(':scope > h3');
+  if(!heading)return;
+  const label=heading.textContent.trim();
+  const toggle=document.createElement('button');
+  toggle.type='button';toggle.className='section-toggle';
+  toggle.setAttribute('aria-expanded',index===1?'true':'false');
+  const title=document.createElement('span');title.textContent=label;
+  const chevron=document.createElement('span');chevron.className='section-chevron';chevron.textContent='⌄';chevron.setAttribute('aria-hidden','true');
+  toggle.append(title,chevron);
+  const body=document.createElement('div');body.className='section-body';
+  while(heading.nextSibling)body.append(heading.nextSibling);
+  heading.replaceWith(toggle);section.append(body);body.hidden=index!==1;
+  toggle.addEventListener('click',()=>{
+   const shouldOpen=toggle.getAttribute('aria-expanded')!=='true';
+   sections.forEach(other=>{
+    const button=other.querySelector(':scope > .section-toggle');
+    const content=other.querySelector(':scope > .section-body');
+    if(!button||!content)return;
+    const open=other===section&&shouldOpen;
+    button.setAttribute('aria-expanded',String(open));content.hidden=!open;
+   });
+  });
+ });
+}
+setupInspectorAccordion();
+\ninitStage();frames=[{layers:artLayers.map(l=>l.toJSON()),hold:1,transition:'cut',background,preview:stage.toDataURL({pixelRatio:.25})}];renderFrames();checkApi();
 try{const saved=JSON.parse(localStorage.getItem('frameStudioAuto')||'null');if(saved&&saved.frames?.length){W=Number(saved.w)||960;H=Number(saved.h)||540;frames=saved.frames;current=Math.min(saved.current||0,frames.length-1);$('projectName').value=saved.name||'Recovered project';background=saved.background||'#fff';loadFrame(current);toast('Recovered your last autosaved project')}}catch(e){}
 })();
 </script></body></html>
