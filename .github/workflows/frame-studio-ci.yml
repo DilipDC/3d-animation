@@ -16,7 +16,7 @@ jobs:
       - name: Rebuild source archive
         run: |
           cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip
-          python -c "import zipfile; zipfile.ZipFile('frame-studio.zip').extractall('frame-studio')"
+          unzip -o frame-studio.zip -d .
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -32,7 +32,7 @@ jobs:
       - name: Rebuild source archive
         run: |
           cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip
-          python -c "import zipfile; zipfile.ZipFile('frame-studio.zip').extractall('frame-studio')"
+          unzip -o frame-studio.zip -d .
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
