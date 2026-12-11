@@ -128,8 +128,9 @@ def short_animation_prompt(story:str,seconds:int=20,aspect_ratio:str="9:16")->st
 class Auth(BaseHTTPMiddleware):
  async def dispatch(self,req,call_next):
   if req.url.path in ("/","/health"):return await call_next(req)
-  key=os.getenv("MCP_API_KEY",""); token=req.headers.get("authorization","").removeprefix("Bearer ").strip()
-  if key and not secrets.compare_digest(token,key):return JSONResponse({"error":"Unauthorized"},status_code=401)
+  key=os.getenv("MCP_API_KEY","").strip(); token=req.headers.get("authorization","").strip()
+  if not key:return JSONResponse({"error":"Server authentication is not configured"},status_code=503)
+  if not token.lower().startswith("bearer ") or not secrets.compare_digest(token[7:].strip(),key):return JSONResponse({"error":"Unauthorized"},status_code=401)
   return await call_next(req)
 async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp"})
 async def download(req):
