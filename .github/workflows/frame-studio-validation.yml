@@ -1,0 +1,61 @@
+name: Frame Studio validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check standalone JavaScript
+        run: |
+          node --check manual-studio/character-library.js
+          node --check manual-studio/animated-drawings.js
+      - name: Check inline editor JavaScript
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.inside = False
+                  self.external = False
+                  self.parts = []
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      self.inside = True
+                      self.external = any(k == "src" for k, _ in attrs)
+              def handle_endtag(self, tag):
+                  if tag == "script":
+                      self.inside = False
+              def handle_data(self, data):
+                  if self.inside and not self.external:
+                      self.parts.append(data)
+          parser = Scripts()
+          parser.feed(Path("manual-studio/index.html").read_text(encoding="utf-8"))
+          Path("/tmp/frame-studio-inline.js").write_text("\n".join(parser.parts), encoding="utf-8")
+          PY
+          node --check /tmp/frame-studio-inline.js
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend and test dependencies
+        run: |
+          pip install -r ai-backend/requirements.txt
+          pip install pytest httpx
+      - name: Run AI API tests
+        working-directory: ai-backend
+        run: pytest -q
