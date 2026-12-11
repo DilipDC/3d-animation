@@ -92,3 +92,50 @@ def test_diagnostics_are_protected_and_requests_have_ids(client):
     assert denied.headers.get("X-Request-ID")
     allowed = client.get("/v1/diagnostics", headers=auth())
     assert allowed.status_code == 200
+
+
+def mcp(payload, headers=None):
+    return payload
+
+
+def test_mcp_initialize_and_tool_catalog_require_auth(client):
+    init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}
+    assert client.post("/mcp", json=init).status_code == 401
+    response = client.post("/mcp", json=init, headers=auth())
+    assert response.status_code == 200
+    assert response.json()["result"]["protocolVersion"] == "2025-03-26"
+    listed = client.post("/mcp", headers=auth(), json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert listed.status_code == 200
+    names = {tool["name"] for tool in listed.json()["result"]["tools"]}
+    assert "frame_studio_animate_character" in names
+    assert "frame_studio_diagnostics" in names
+    assert not any("admin" in name for name in names)
+
+
+def test_mcp_tools_call_character_and_motion(client):
+    headers = auth()
+    added = client.post("/mcp", headers=headers, json={
+        "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+        "params": {"name": "frame_studio_add_character", "arguments": {"name": "MCP Test"}}
+    })
+    assert added.status_code == 200
+    payload = added.json()["result"]["structuredContent"]
+    cid = payload["character"]["id"]
+    animated = client.post("/mcp", headers=headers, json={
+        "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+        "params": {"name": "frame_studio_animate_character", "arguments": {"character_id": cid, "motion": "dance", "duration_ms": 1800}}
+    })
+    assert animated.status_code == 200
+    result = animated.json()["result"]["structuredContent"]
+    assert result["plan"]["motion"] == "dance"
+    assert len(result["plan"]["keyframes"]) == 3
+
+
+def test_mcp_does_not_expose_privileged_admin_mutations(client):
+    response = client.post("/mcp", headers=auth(), json={
+        "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+        "params": {"name": "admin_remove_builtin", "arguments": {"character_id": "core-girlfriend"}}
+    })
+    assert response.status_code == 200
+    assert response.json()["error"]["code"] == -32602
+    assert client.get("/v1/characters", headers=auth()).json()["characters"][0]["id"] == "core-girlfriend"
