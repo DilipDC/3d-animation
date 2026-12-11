@@ -92,6 +92,7 @@ def add_scene(project_id: str, scene_id: str, start: float, duration: float, cap
 def register_image_asset(project_id: str, name: str, image_base64: str, asset_type: str="character", crop_json: str="{}") -> dict:
     """Upload a PNG/JPEG/WebP reference image as a reusable character, prop or background asset. Optional crop JSON: x,y,width,height in source pixels."""
     p=load_project(_safe_id(project_id))
+    if asset_type not in {"character","prop","background","overlay"}: raise ValueError("asset_type must be character, prop, background or overlay")
     raw=base64.b64decode(image_base64,validate=True)
     if len(raw)>8*1024*1024: raise ValueError("Image upload limit is 8 MB")
     from PIL import Image
@@ -172,6 +173,48 @@ def set_scene_camera(project_id: str, scene_id: str, x: float=0, y: float=0, zoo
     p=load_project(_safe_id(project_id)); scene=next((s for s in p["scenes"] if s["id"]==scene_id),None)
     if not scene: raise ValueError("Scene not found")
     scene["camera"]={"x":x,"y":y,"zoom":zoom,"shake":shake}; save_project(p); return scene["camera"]
+
+@mcp.tool()
+def add_image_prop(project_id: str, scene_id: str, asset_id: str, x: float=0.5, y: float=0.5, scale: float=1.0, rotation: float=0.0) -> dict:
+    """Place a registered transparent image as a foreground prop/overlay in a scene."""
+    p=load_project(_safe_id(project_id))
+    scene=next((s for s in p["scenes"] if s["id"]==scene_id),None)
+    if not scene: raise ValueError("Scene not found")
+    if not any(a["id"]==asset_id for a in p.get("assets",[])): raise ValueError("Asset not found")
+    if not 0<=x<=1 or not 0<=y<=1: raise ValueError("x and y must be normalized between 0 and 1")
+    if not .1<=scale<=3 or not -360<=rotation<=360: raise ValueError("scale must be 0.1..3 and rotation -360..360")
+    item={"asset_id":asset_id,"x":x,"y":y,"scale":scale,"rotation":rotation}
+    scene.setdefault("image_props",[]).append(item); save_project(p); return item
+
+@mcp.tool()
+def set_scene_background(project_id: str, scene_id: str, asset_id: str) -> dict:
+    """Set a registered background image for a scene."""
+    p=load_project(_safe_id(project_id))
+    scene=next((s for s in p["scenes"] if s["id"]==scene_id),None)
+    if not scene: raise ValueError("Scene not found")
+    asset=next((a for a in p.get("assets",[]) if a["id"]==asset_id),None)
+    if not asset: raise ValueError("Asset not found")
+    scene["background_asset"]=asset_id; save_project(p)
+    return {"scene_id":scene_id,"background_asset":asset_id}
+
+@mcp.tool()
+def set_camera_keyframes(project_id: str, scene_id: str, keyframes_json: str) -> dict:
+    """Animate camera pan x/y (pixels), zoom (0.6..2) and shake (0..60 px) using scene-relative key times 0..1."""
+    p=load_project(_safe_id(project_id))
+    scene=next((s for s in p["scenes"] if s["id"]==scene_id),None)
+    if not scene: raise ValueError("Scene not found")
+    keys=json.loads(keyframes_json)
+    if not isinstance(keys,list) or not keys: raise ValueError("keyframes_json must be a non-empty array")
+    for key in keys:
+        if not 0<=float(key.get("t",-1))<=1: raise ValueError("Every camera keyframe t must be between 0 and 1")
+        for field in ("x","y"):
+            if field in key and not -2000<=float(key[field])<=2000: raise ValueError(f"camera {field} must be within -2000..2000 pixels")
+        if "zoom" in key and not .6<=float(key["zoom"])<=2: raise ValueError("camera zoom must be 0.6..2")
+        if "shake" in key and not 0<=float(key["shake"])<=60: raise ValueError("camera shake must be 0..60 pixels")
+        if key.get("easing","linear") not in {"linear","ease_in","ease_out","ease_in_out"}: raise ValueError("Unsupported easing")
+    scene.setdefault("camera",{})["keyframes"]=sorted(keys,key=lambda key:float(key["t"]))
+    save_project(p)
+    return {"scene_id":scene_id,"keyframes":scene["camera"]["keyframes"]}
 
 @mcp.tool()
 def set_scene_transition(project_id: str, scene_id: str, transition: str="fade", duration: float=0.35) -> dict:
