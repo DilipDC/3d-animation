@@ -182,7 +182,7 @@ def remove_character(cid:str,x_agent_key:str|None=Header(default=None,alias="X-A
  return {"removed":cid}
 @app.post("/v1/admin/characters",status_code=201)
 def admin_add(body:AdminCharacter,x_admin_key:str|None=Header(default=None,alias="X-Admin-Key")):
- require_admin(x_admin_key); cid=body.id or "ai-core-"+uuid.uuid4().hex[:10]
+ require_admin(x_admin_key); cid=request_id or "ai-core-"+uuid.uuid4().hex[:10]
  if any(c["id"]==cid for c in character_list()): raise HTTPException(409,detail={"code":"CHARACTER_ID_EXISTS","message":"That character ID already exists."})
  c={"id":cid,"name":body.name,"kind":"built_in","protected":True,"asset_url":body.asset_url,"asset_data":body.asset_data,"parts":body.parts,"metadata":body.metadata}
  admin_characters[cid]=c
@@ -276,33 +276,41 @@ for _mcp_tool in MCP_TOOLS:
 EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
 
 @app.post("/mcp")
-async def mcp_endpoint(body:MCPEnvelope, authorization:str|None=Header(default=None,alias="Authorization")):
+async def mcp_endpoint(body:dict[str,Any], authorization:str|None=Header(default=None,alias="Authorization")):
  require_mcp_oauth(authorization)
+ # Parse JSON-RPC manually so optional notification IDs/null params and newer
+ # MCP clients do not get rejected by FastAPI/Pydantic with an opaque 422.
+ request_id=body.get("id")
+ method=body.get("method")
+ params=body.get("params") or {}
+ if body.get("jsonrpc")!="2.0" or not isinstance(method,str) or not isinstance(params,dict):
+  return JSONResponse(status_code=400,content={"jsonrpc":"2.0","id":request_id,"error":{"code":-32600,"message":"Invalid JSON-RPC request"}})
  x_agent_key=MCP_AUTH_SENTINEL
- if body.method=="initialize":
-  version=body.params.get("protocolVersion","2025-03-26")
-  if version not in {"2025-03-26","2024-11-05"}:
-   return JSONResponse(status_code=400,content={"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Unsupported MCP protocol version"}})
-  return {"jsonrpc":"2.0","id":body.id,"result":{"protocolVersion":version,"capabilities":{"tools":{"listChanged":False}},"serverInfo":{"name":"Dilip Frame Studio AI Tools","version":APP_VERSION}}}
- if body.method=="notifications/initialized": return Response(status_code=202)
- if body.method=="ping": return {"jsonrpc":"2.0","id":body.id,"result":{}}
- if body.method=="tools/list":
-  return {"jsonrpc":"2.0","id":body.id,"result":{"tools":MCP_TOOLS}}
- if body.method=="tools/call":
-  name=body.params.get("name")
-  args=body.params.get("arguments") or {}
+ if method=="initialize":
+  version=params.get("protocolVersion","2025-03-26")
+  supported={"2025-11-25","2025-06-18","2025-03-26","2024-11-05"}
+  if version not in supported:
+   return JSONResponse(status_code=400,content={"jsonrpc":"2.0","id":request_id,"error":{"code":-32602,"message":"Unsupported MCP protocol version"}})
+  return {"jsonrpc":"2.0","id":request_id,"result":{"protocolVersion":version,"capabilities":{"tools":{"listChanged":False}},"serverInfo":{"name":"Dilip Frame Studio AI Tools","version":APP_VERSION}}}
+ if method=="notifications/initialized": return Response(status_code=202)
+ if method=="ping": return {"jsonrpc":"2.0","id":request_id,"result":{}}
+ if method=="tools/list":
+  return {"jsonrpc":"2.0","id":request_id,"result":{"tools":MCP_TOOLS}}
+ if method=="tools/call":
+  name=params.get("name")
+  args=params.get("arguments") or {}
   try:
    if name=="frame_studio_pair_editor":
     code=args.get("pairing_code","")
     session=EDITOR_SESSIONS.get(code)
     if not session or session["expires"]<time.time():
-     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pairing code is invalid or expired"}}
+     return {"jsonrpc":"2.0","id":request_id,"error":{"code":-32602,"message":"Pairing code is invalid or expired"}}
     session["paired"]=True
     result={"paired":True,"message":"Editor paired. The browser receives its own private session token."}
    elif name=="frame_studio_editor_command":
     code=args.get("pairing_code",""); session=EDITOR_SESSIONS.get(code)
     if not session or not session.get("paired") or session["expires"]<time.time():
-     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pair the browser editor first; pairing code may have expired."}}
+     return {"jsonrpc":"2.0","id":request_id,"error":{"code":-32602,"message":"Pair the browser editor first; pairing code may have expired."}}
     action=args.get("action"); payload=args.get("payload") or {}
     command_id=str(uuid.uuid4())
     session["commands"].append({"id":command_id,"action":action,"payload":payload,"created":time.time()})
@@ -311,7 +319,7 @@ async def mcp_endpoint(body:MCPEnvelope, authorization:str|None=Header(default=N
    elif name=="frame_studio_editor_results":
     session=EDITOR_SESSIONS.get(args.get("pairing_code",""))
     if not session or not session.get("paired") or session["expires"]<time.time():
-     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pair the browser editor first."}}
+     return {"jsonrpc":"2.0","id":request_id,"error":{"code":-32602,"message":"Pair the browser editor first."}}
     result={"results":session["results"][-30:]}
    elif name=="frame_studio_list_characters":
     result=list_characters(x_agent_key)
@@ -330,16 +338,16 @@ async def mcp_endpoint(body:MCPEnvelope, authorization:str|None=Header(default=N
    elif name=="frame_studio_diagnostics":
     result=diagnostics_report(x_agent_key)
    else:
-    return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Unknown Frame Studio tool"}}
+    return {"jsonrpc":"2.0","id":request_id,"error":{"code":-32602,"message":"Unknown Frame Studio tool"}}
    import json
-   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":json.dumps(result,ensure_ascii=False,default=str)}],"structuredContent":result,"isError":False}}
+   return {"jsonrpc":"2.0","id":request_id,"result":{"content":[{"type":"text","text":json.dumps(result,ensure_ascii=False,default=str)}],"structuredContent":result,"isError":False}}
   except HTTPException as exc:
    detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
-   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":detail.get("message","Tool call failed")}],"structuredContent":{"status":exc.status_code,"error":detail},"isError":True}}
+   return {"jsonrpc":"2.0","id":request_id,"result":{"content":[{"type":"text","text":detail.get("message","Tool call failed")}],"structuredContent":{"status":exc.status_code,"error":detail},"isError":True}}
   except Exception as exc:
    log.exception("MCP tool call failed")
-   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":"Invalid tool arguments"}],"isError":True}}
- return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32601,"message":"Method not found"}}
+   return {"jsonrpc":"2.0","id":request_id,"result":{"content":[{"type":"text","text":"Invalid tool arguments"}],"isError":True}}
+ return {"jsonrpc":"2.0","id":request_id,"error":{"code":-32601,"message":"Method not found"}}
 
 
 @app.post("/v1/editor/pairing")
