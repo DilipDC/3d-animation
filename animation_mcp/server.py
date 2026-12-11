@@ -127,7 +127,7 @@ def short_animation_prompt(story:str,seconds:int=20,aspect_ratio:str="9:16")->st
  return f"Create a {seconds}s {aspect_ratio} 2D animation from: {story}. Plan 3-6 shots. Use anticipation, readable silhouettes, reaction holds, follow-through, expressive pose swaps, camera emphasis and dialogue-synced captions. Reuse supplied assets."
 class Auth(BaseHTTPMiddleware):
  async def dispatch(self,req,call_next):
-  if req.url.path=="/health":return await call_next(req)
+  if req.url.path in ("/","/health"):return await call_next(req)
   key=os.getenv("MCP_API_KEY",""); token=req.headers.get("authorization","").removeprefix("Bearer ").strip()
   if key and not secrets.compare_digest(token,key):return JSONResponse({"error":"Unauthorized"},status_code=401)
   return await call_next(req)
@@ -139,4 +139,4 @@ async def download(req):
   if f.exists():return FileResponse(f,media_type="video/mp4",filename=n)
  return JSONResponse({"error":"not found"},404)
 def make_http_app():
- return Starlette(routes=[Route("/health",health),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())],middleware=[Middleware(Auth)])
+ return Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())],middleware=[Middleware(Auth)])
