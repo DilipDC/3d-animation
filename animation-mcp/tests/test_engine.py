@@ -22,3 +22,23 @@ def test_render_mp4_when_ffmpeg_exists(tmp_path, monkeypatch):
     assert Path(out["output_path"]).exists()
     probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1",out["output_path"]],capture_output=True,text=True)
     assert probe.returncode==0 and float(probe.stdout.strip())>0
+
+def test_asset_bytes_invalidate_render_cache(tmp_path, monkeypatch):
+    if not shutil.which("ffmpeg"): return
+    from PIL import Image
+    monkeypatch.setenv("ANIMATION_MCP_DATA_DIR",str(tmp_path))
+    assets=tmp_path/"assets"/"cached"; assets.mkdir(parents=True)
+    asset=assets/"character.png"
+    Image.new("RGBA",(32,48),(255,0,0,255)).save(asset)
+    p={"id":"cached","title":"cache","aspect_ratio":"9:16","fps":6,"duration":1,"background":"#123456",
+       "scenes":[{"id":"one","start":0,"duration":1,"caption":"","characters":[{"asset_id":"char","x":.5,"y":.8,"scale":1,"motion":{}}],"props":[],"camera":{}}],
+       "assets":[{"id":"char","name":"Hero","type":"character","file":"character.png"}]}
+    save_project(p)
+    first=render("cached","preview")
+    assert first["cached"] is False
+    second=render("cached","preview")
+    assert second["cached"] is True
+    Image.new("RGBA",(32,48),(0,0,255,255)).save(asset)
+    third=render("cached","preview")
+    assert third["cached"] is False
+    assert third["output_path"] != first["output_path"]
