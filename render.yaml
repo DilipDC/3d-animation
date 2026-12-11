@@ -18,7 +18,6 @@ services:
   - type: web
     runtime: static
     name: dilip-frame-studio-v4
-    region: singapore
     buildCommand: echo "Publishing Frame Studio manual editor"
     staticPublishPath: manual-studio
     routes:
