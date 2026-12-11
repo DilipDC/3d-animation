@@ -103,6 +103,47 @@ def add_character_to_scene(project_id: str, scene_id: str, asset_id: str, x: flo
     scene["characters"].append(item); save_project(p); return item
 
 @mcp.tool()
+def set_character_keyframes(project_id: str, scene_id: str, character_index: int, keyframes_json: str) -> dict:
+    """Set timed character pose/position/scale/rotation keyframes in scene-relative time (0..1). Each key may include asset_id to swap expression/pose cards."""
+    p=load_project(_safe_id(project_id))
+    scene=next((s for s in p["scenes"] if s["id"]==scene_id),None)
+    if not scene: raise ValueError("Scene not found")
+    actors=scene.get("characters",[])
+    if character_index<0 or character_index>=len(actors): raise ValueError("Character index out of range")
+    keys=json.loads(keyframes_json)
+    if not isinstance(keys,list) or not keys: raise ValueError("keyframes_json must be a non-empty array")
+    allowed_assets={a["id"] for a in p.get("assets",[])}
+    for key in keys:
+        t=float(key.get("t",-1))
+        if not 0<=t<=1: raise ValueError("Every keyframe t must be between 0 and 1")
+        for field in ("x","y"):
+            if field in key and not 0<=float(key[field])<=1: raise ValueError(f"{field} must be between 0 and 1")
+        if "scale" in key and not .1<=float(key["scale"])<=3: raise ValueError("scale must be between 0.1 and 3")
+        if "rotation" in key and not -360<=float(key["rotation"])<=360: raise ValueError("rotation must be between -360 and 360")
+        if "asset_id" in key and key["asset_id"] not in allowed_assets: raise ValueError("keyframe asset_id is not registered in this project")
+        if key.get("easing","linear") not in {"linear","ease_in","ease_out","ease_in_out"}: raise ValueError("Unsupported easing")
+    actors[character_index].setdefault("motion",{})["keyframes"]=sorted(keys,key=lambda k:float(k["t"]))
+    save_project(p)
+    return {"scene_id":scene_id,"character_index":character_index,"keyframes":actors[character_index]["motion"]["keyframes"]}
+
+@mcp.tool()
+def plan_scenes_from_script(project_id: str, script: str, beat_seconds: float=3.0) -> dict:
+    """Turn each non-empty script/dialogue line into a timed scene beat. This is deterministic beat segmentation, not AI script writing."""
+    p=load_project(_safe_id(project_id))
+    if not .5<=beat_seconds<=15: raise ValueError("beat_seconds must be between 0.5 and 15")
+    beats=[line.strip() for line in script.replace("\r","").splitlines() if line.strip()]
+    if not beats:
+        beats=[part.strip() for part in re.split(r"(?<=[.!?])\s+",script) if part.strip()]
+    if not beats: raise ValueError("script contains no usable dialogue beats")
+    if len(beats)>30: raise ValueError("A single project supports at most 30 generated script beats")
+    p["duration"]=max(beat_seconds*len(beats),.5)
+    p["scenes"]=[]
+    for i,beat in enumerate(beats):
+        p["scenes"].append({"id":f"beat-{i+1}","start":round(i*beat_seconds,3),"duration":beat_seconds,"caption":beat,"dialogue":beat,"characters":[],"props":[],"camera":{"zoom":1.0,"shake":0}})
+    validate_project(p); save_project(p)
+    return {"project_id":p["id"],"scene_count":len(beats),"duration":p["duration"],"scenes":p["scenes"]}
+
+@mcp.tool()
 def add_prop(project_id: str, scene_id: str, text: str, x: float=.5, y: float=.5, color: str="#fff2b3") -> dict:
     """Add a speech balloon, sound effect word or graphic prop."""
     p=load_project(_safe_id(project_id)); scene=next((s for s in p["scenes"] if s["id"]==scene_id),None)
