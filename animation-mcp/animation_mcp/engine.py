@@ -166,10 +166,13 @@ def render(project_id: str, quality: str="preview") -> dict:
     digest=fingerprint.hexdigest()[:20]
     outdir=root()/"renders"; outdir.mkdir(exist_ok=True)
     output=outdir/f"{project_id}-{quality}-{digest}.mp4"
-    if output.exists(): return {"project_id":project_id,"output_path":str(output),"cached":True,"duration":p["duration"],"fps":p["fps"],"width":WIDTHS[p["aspect_ratio"]][0],"height":WIDTHS[p["aspect_ratio"]][1]}
     w,h=WIDTHS[p["aspect_ratio"]]
     fps=min(p["fps"],15) if quality=="preview" else p["fps"]
     if quality=="preview": w//=2; h//=2
+    if output.exists():
+        return {"project_id":project_id,"output_path":str(output),"cached":True,"duration":p["duration"],
+                "fps":fps,"width":w,"height":h,"size_bytes":output.stat().st_size}
+
     assets=root()/"assets"/project_id; assets.mkdir(parents=True,exist_ok=True)
     # Stream raw frames directly into FFmpeg: no giant uncompressed frame file is written to Render's ephemeral disk.
     output_part=output.with_name(output.stem+".part.mp4")
