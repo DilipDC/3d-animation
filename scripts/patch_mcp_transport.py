@@ -81,3 +81,5 @@ path.write_text(source, encoding="utf-8")
 print(f"Patched MCP transport in {path}")
 
 # Re-run archive integrity diagnostics after workflow repair.
+
+# Retry after deleting stale chunks before backup restoration.
