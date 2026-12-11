@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 router = APIRouter()
 ISSUER = os.getenv("FRAME_STUDIO_OAUTH_ISSUER", "https://frame-studio-ai-control-api.onrender.com").rstrip("/")
-RESOURCE = os.getenv("FRAME_STUDIO_OAUTH_RESOURCE", ISSUER + "/mcp")
+RESOURCE = os.getenv("FRAME_STUDIO_OAUTH_RESOURCE", ISSUER)
 USERNAME = os.getenv("FRAME_STUDIO_OAUTH_USERNAME", "")
 PASSWORD = os.getenv("FRAME_STUDIO_OAUTH_PASSWORD", "")
 ACCESS_TTL = 3600
