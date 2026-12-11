@@ -79,7 +79,9 @@ jobs:
           sys.path.insert(0, "frame-studio/backend")
           import inspect
           from fastapi.testclient import TestClient
-          from app.main import app
+          from app.main import app, verify_agent, MCPRequest
+          print("verify_agent implementation:", inspect.getsource(verify_agent)[:3000])
+          print("MCPRequest model:", inspect.getsource(MCPRequest)[:3000])
           mcp_routes = [r for r in app.routes if "mcp" in r.path.lower()]
           print("MCP routes:", [(r.path, sorted(getattr(r, "methods", []) or [])) for r in mcp_routes])
           for route in mcp_routes:
