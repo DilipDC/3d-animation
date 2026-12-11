@@ -1,12 +1,23 @@
 from __future__ import annotations
-import base64, json, os, re, uuid
+import base64, json, os, re, shutil, uuid
 from pathlib import Path
-from typing import Any
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from .engine import root, load_project, save_project, validate_project, render
 
-mcp=FastMCP("Dilip 2D Animation Engine",json_response=True,stateless_http=True,transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
+PUBLIC_HOST = os.getenv("MCP_PUBLIC_HOST", "dilip-animation-mcp.onrender.com")
+mcp=FastMCP(
+    "Dilip 2D Animation Engine",
+    json_response=True,
+    stateless_http=True,
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[PUBLIC_HOST, "localhost:*", "127.0.0.1:*"],
+        allowed_origins=[f"https://{PUBLIC_HOST}", "http://localhost:*", "http://127.0.0.1:*"],
+    ),
+)
 ID_RE=re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 def _safe_id(value: str):
@@ -15,6 +26,23 @@ def _safe_id(value: str):
 
 def _asset_dir(pid: str) -> Path:
     p=root()/"assets"/pid; p.mkdir(parents=True,exist_ok=True); return p
+
+@mcp.custom_route("/health", methods=["GET"])
+async def health(request: Request) -> Response:
+    """Unauthenticated, side-effect-free readiness probe for Render."""
+    return JSONResponse({"status":"ok","ffmpeg_available":bool(shutil.which("ffmpeg")),"transport":"streamable-http"})
+
+@mcp.custom_route("/renders/{filename:str}", methods=["GET"])
+async def download_render(request: Request) -> Response:
+    """Serve only an MP4 basename in the generated renders directory."""
+    filename=request.path_params.get("filename","")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,100}\.mp4",filename):
+        return JSONResponse({"error":"invalid render filename"},status_code=400)
+    path=(root()/"renders"/filename).resolve()
+    renders=(root()/"renders").resolve()
+    if renders not in path.parents or not path.is_file():
+        return JSONResponse({"error":"render not found on this instance"},status_code=404)
+    return FileResponse(path,media_type="video/mp4",filename=filename)
 
 @mcp.tool()
 def create_project(title: str, prompt: str="", aspect_ratio: str="9:16", fps: int=24, duration: float=10.0, background: str="#182334") -> dict:
@@ -104,20 +132,24 @@ def attach_audio(project_id: str, filename: str, audio_base64: str) -> dict:
 
 @mcp.tool()
 def render_video(project_id: str, quality: str="preview") -> dict:
-    """Render an MP4 with H.264/AAC using FFmpeg. Returns a local output path and metadata."""
-    return render(_safe_id(project_id),quality)
+    """Render H.264/AAC MP4 and return a path plus an instance-local download URL. Files disappear when Render replaces the instance unless durable storage is configured."""
+    result=render(_safe_id(project_id),quality)
+    result["download_path"]="/renders/"+Path(result["output_path"]).name
+    result["download_url"]=os.getenv("PUBLIC_BASE_URL","https://dilip-animation-mcp.onrender.com")+result["download_path"]
+    return result
 
 @mcp.tool()
 def list_renders() -> list[dict]:
     """List generated MP4 outputs currently present on this server instance."""
     folder=root()/"renders"
     if not folder.exists(): return []
-    return [{"name":p.name,"path":str(p),"bytes":p.stat().st_size} for p in sorted(folder.glob("*.mp4"))]
+    base=os.getenv("PUBLIC_BASE_URL","https://dilip-animation-mcp.onrender.com")
+    return [{"name":p.name,"path":str(p),"download_url":base+"/renders/"+p.name,"bytes":p.stat().st_size} for p in sorted(folder.glob("*.mp4"))]
 
 @mcp.resource("animation://engine/guide")
 def engine_guide() -> str:
     return "Deterministic 2D renderer: create project -> register transparent character PNGs -> add/sequence scenes -> place characters/props -> configure camera -> attach voiceover -> render preview then final. Shorts: 9:16, 24fps, 15-45 seconds. Render output is ephemeral unless copied to durable object storage."
-    
+
 @mcp.prompt()
 def short_comedy_prompt(topic: str, duration: int=20) -> str:
     """Create a concise comedic beat sheet for the deterministic animation engine."""
@@ -125,7 +157,7 @@ def short_comedy_prompt(topic: str, duration: int=20) -> str:
 Use 4-6 timed beats. Include anticipation, clear action, held reaction, follow-through and final punchline.
 Return JSON scenes with start, duration, caption/dialogue, character staging, camera and sound cue notes.
 Keep every scene within {duration} seconds."""
-    
+
 def main():
     mode = os.getenv("MCP_TRANSPORT", "http").lower()
     if mode == "stdio":
