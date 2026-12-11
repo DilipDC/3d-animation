@@ -2,4 +2,5 @@ mcp[cli]>=1.12,<2
 starlette>=0.46,<2
 uvicorn[standard]>=0.34,<1
 Pillow>=11,<13
-python-dotenv>=1,<2\nPyJWT[crypto]>=2.10,<3\n
+python-dotenv>=1,<2
+PyJWT[crypto]>=2.10,<3
