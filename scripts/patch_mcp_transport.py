@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Patch the bundled Frame Studio API with a standard MCP initialize handshake."""
+# Rebuild the tracked base64 package from this source when this script changes.
 from pathlib import Path
 import sys
 
