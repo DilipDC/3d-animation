@@ -237,3 +237,68 @@ def diagnostics_report(x_agent_key:str|None=Header(default=None,alias="X-Agent-K
 async def http_error_handler(request:Request,exc:HTTPException):
  detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
  return JSONResponse(status_code=exc.status_code,headers={"X-Request-ID":getattr(request.state,"request_id","")},content={"error":{"code":detail.get("code","REQUEST_ERROR"),**detail,"path":request.url.path,"request_id":getattr(request.state,"request_id",None)}})
+
+
+# Model Context Protocol (MCP) adapter.
+# The MCP endpoint exposes only the same least-privilege agent operations as the REST API.
+# Privileged admin-key operations are deliberately not exposed to general AI clients.
+class MCPEnvelope(BaseModel):
+ model_config=ConfigDict(extra="allow")
+ jsonrpc:Literal["2.0"]
+ id:str|int|None=None
+ method:str
+ params:dict[str,Any]=Field(default_factory=dict)
+
+MCP_TOOLS=[
+ {"name":"frame_studio_list_characters","description":"List built-in and user characters in Frame Studio.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
+ {"name":"frame_studio_add_character","description":"Add a user character to Frame Studio. Supply a name and optional asset URL/data and rig parts.","inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":80},"asset_url":{"type":"string"},"asset_data":{"type":"string"},"parts":{"type":"array","items":{"type":"object"}},"metadata":{"type":"object"}},"required":["name"],"additionalProperties":False}},
+ {"name":"frame_studio_remove_character","description":"Remove a user-added character. Protected built-in characters cannot be removed by this tool.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"}},"required":["character_id"],"additionalProperties":False}},
+ {"name":"frame_studio_animate_character","description":"Create editable rig keyframes for idle, walk, run, jump, dance, wave, talk, blink, shake, nod, turn or custom motion.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"},"motion":{"type":"string","enum":sorted(MOTIONS)},"duration_ms":{"type":"integer","minimum":100,"maximum":120000},"intensity":{"type":"number","minimum":0,"maximum":2},"speed":{"type":"number","minimum":0.1,"maximum":5},"loop":{"type":"boolean"},"expression":{"type":"string","enum":sorted(EXPRESSIONS)}},"required":["character_id","motion"],"additionalProperties":False}},
+ {"name":"frame_studio_set_expression","description":"Set a character facial expression preset.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"},"expression":{"type":"string","enum":sorted(EXPRESSIONS)}},"required":["character_id","expression"],"additionalProperties":False}},
+ {"name":"frame_studio_transform_part","description":"Return a validated transform for a named rig body part.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"},"part":{"type":"string","enum":sorted(PARTS)},"transform":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"rotation":{"type":"number"},"scale_x":{"type":"number"},"scale_y":{"type":"number"}},"minProperties":1,"additionalProperties":False}},"required":["character_id","part","transform"],"additionalProperties":False}},
+ {"name":"frame_studio_diagnostics","description":"Read recent API errors and service configuration checks.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}}
+]
+
+@app.post("/mcp")
+async def mcp_endpoint(body:MCPEnvelope, x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
+ if body.method=="initialize":
+  version=body.params.get("protocolVersion","2025-03-26")
+  if version not in {"2025-03-26","2024-11-05"}:
+   return JSONResponse(status_code=400,content={"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Unsupported MCP protocol version"}})
+  return {"jsonrpc":"2.0","id":body.id,"result":{"protocolVersion":version,"capabilities":{"tools":{"listChanged":False}},"serverInfo":{"name":"Dilip Frame Studio AI Tools","version":APP_VERSION}}}
+ if body.method=="notifications/initialized": return Response(status_code=202)
+ if body.method=="ping": return {"jsonrpc":"2.0","id":body.id,"result":{}}
+ if body.method=="tools/list":
+  return {"jsonrpc":"2.0","id":body.id,"result":{"tools":MCP_TOOLS}}
+ if body.method=="tools/call":
+  name=body.params.get("name")
+  args=body.params.get("arguments") or {}
+  try:
+   if name=="frame_studio_list_characters":
+    result=list_characters(x_agent_key)
+   elif name=="frame_studio_add_character":
+    result=add_character(CharacterIn.model_validate(args),x_agent_key)
+   elif name=="frame_studio_remove_character":
+    result=remove_character(args.get("character_id",""),x_agent_key)
+   elif name=="frame_studio_animate_character":
+    cid=args.get("character_id","")
+    motion=MotionIn.model_validate({k:v for k,v in args.items() if k!="character_id"})
+    result=animate(cid,motion,x_agent_key)
+   elif name=="frame_studio_set_expression":
+    result=expression(args.get("character_id",""),{"expression":args.get("expression")},x_agent_key)
+   elif name=="frame_studio_transform_part":
+    result=transform_part(args.get("character_id",""),args.get("part",""),args.get("transform") or {},x_agent_key)
+   elif name=="frame_studio_diagnostics":
+    result=diagnostics_report(x_agent_key)
+   else:
+    return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Unknown Frame Studio tool"}}
+   import json
+   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":json.dumps(result,ensure_ascii=False,default=str)}],"structuredContent":result,"isError":False}}
+  except HTTPException as exc:
+   detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
+   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":detail.get("message","Tool call failed")}],"structuredContent":{"status":exc.status_code,"error":detail},"isError":True}}
+  except Exception as exc:
+   log.exception("MCP tool call failed")
+   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":"Invalid tool arguments"}],"isError":True}}
+ return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32601,"message":"Method not found"}}
