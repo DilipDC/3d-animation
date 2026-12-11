@@ -79,3 +79,5 @@ replace_once(old_result, new_result, "MCP tools/call result envelope")
 
 path.write_text(source, encoding="utf-8")
 print(f"Patched MCP transport in {path}")
+
+# Re-run archive integrity diagnostics after workflow repair.
