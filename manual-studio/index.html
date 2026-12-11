@@ -436,11 +436,34 @@ input[type=checkbox]{accent-color:#f5c451!important}
 #sunVisibility{padding:6px 12px;border:1px solid #53606d;border-radius:8px;background:#202b38;color:#e9eef5;font-size:11px;transition:background .2s ease,border-color .2s ease,color .2s ease,box-shadow .2s ease}
 #sunVisibility[aria-pressed=true]{border-color:#ffad68;color:#ffd0a8;background:#38291f;box-shadow:0 0 0 2px #ffad6820}
 #lightTemperature{accent-color:#ffad68;background:linear-gradient(90deg,#ff8a36,#fff1cf,#b9dcff)}
+ 
+/* Character Library */
+.character-modal{display:none;position:fixed;inset:0;z-index:1200;background:#070b12dd;backdrop-filter:blur(8px);padding:16px;place-items:center}
+.character-modal.open{display:grid}
+.character-card{width:min(1180px,96vw);max-height:92vh;overflow:auto;background:#202832;border:1px solid #465462;border-radius:16px;box-shadow:0 24px 80px #0009;color:#eaf0f7;padding:16px}
+.character-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.character-head h2{font-size:19px;margin:0;color:#f5f7fa}
+.character-toolbar,.character-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.character-toolbar input[type=text],.character-toolbar select,.character-actions select{background:#141b23;border:1px solid #4b5865;border-radius:8px;color:#edf2f7;padding:8px;min-width:150px}
+.character-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(270px,1fr);gap:14px;align-items:start}
+.character-source{background:#111923;border:1px solid #43505d;border-radius:12px;padding:10px;min-width:0}
+#characterSheetCanvas{display:block;width:100%;max-height:58vh;object-fit:contain;background:#111923;border-radius:8px;touch-action:none}
+.character-side{background:#151d26;border:1px solid #3b4855;border-radius:12px;padding:10px;max-height:62vh;overflow:auto}
+.character-side h3{font-size:13px;margin:2px 0 10px;color:#f3c18e}
+.char-card{display:grid;grid-template-columns:22px 58px minmax(0,1fr) auto auto auto;align-items:center;gap:7px;padding:8px;border:1px solid #3b4855;border-radius:9px;margin:7px 0;background:#202a35;cursor:pointer}
+.char-card.selected{border-color:#ffad68;box-shadow:0 0 0 1px #ffad6840}
+.char-card img{width:58px;height:62px;object-fit:contain;background:#10161e;border-radius:6px}
+.char-card-info{display:flex;flex-direction:column;gap:4px;min-width:0}.char-card-info b{font-size:12px;overflow-wrap:anywhere}.char-card-info span,.char-muted{font-size:11px;color:#aeb9c5}
+.char-card button{padding:5px 7px;font-size:10px;white-space:nowrap}
+.character-note{font-size:11px;line-height:1.5;color:#aeb9c5;margin:8px 0}
+.character-mode{font-size:11px;font-weight:750;letter-spacing:.06em;color:#ffc28f}
+#characterAddPart:disabled{opacity:.4;cursor:not-allowed}
+@media(max-width:760px){.character-modal{padding:5px}.character-card{width:99vw;max-height:96vh;padding:9px}.character-layout{grid-template-columns:1fr}.character-side{max-height:28vh}.char-card{grid-template-columns:20px 48px minmax(0,1fr) auto}.char-card img{width:48px;height:50px}.char-card button:last-child{grid-column:4}.character-head h2{font-size:16px}}
 </style></head><body>
 <header class="top"><div class="brand">FRAME <b>STUDIO</b></div><input id="projectName" class="projectname" value="Untitled animation" aria-label="Project name"><button id="newProject">New</button><button id="saveProject">Save</button><button id="openProject">Open</button><input id="projectFile" type="file" accept=".json,application/json" hidden><button id="undo">↶</button><button id="redo">↷</button><div class="spacer"></div><button id="helpNew">Help</button><button id="agentConnect">AI Link</button><span class="status" id="apiStatus">Ready</span><button id="exportVideo" class="primary">Export</button></header>
 <main class="workspace">
 <aside class="tools">
-<button class="tool active" data-tool="pen" title="Brush (B)">✎</button><button class="tool" data-tool="eraser" title="Eraser (E)">⌫</button><button class="tool" data-tool="line" title="Line">／</button><button class="tool" data-tool="rect" title="Rectangle">▱</button><button class="tool" data-tool="ellipse" title="Ellipse">◯</button><button class="tool" data-tool="text" title="Text">T</button><button class="tool" data-tool="select" title="Select / transform">↖</button><button class="tool" data-tool="hand" title="Hand / pan">✋</button><div class="toolsep"></div><button class="tool" id="addText" title="Add text">T+</button><button class="tool" id="importImage" title="Import image">▧</button><input id="imageFile" type="file" accept="image/*" multiple hidden><button class="tool" id="flipH" title="Flip horizontal">↔</button><button class="tool" id="flipV" title="Flip vertical">↕</button><button class="tool" id="rotateLeft" title="Rotate left">⟲</button><button class="tool" id="rotateRight" title="Rotate right">⟳</button><button class="tool" id="centerObject" title="Center selected">⊙</button><button class="tool" id="fitObject" title="Fit selected">□</button><button class="tool" id="clearFrame" title="Clear current frame">⌧</button><button class="tool sun-tool" id="sunTool" title="Toggle sunlight and open light controls" aria-label="Sunlight" aria-pressed="false">☀</button><button class="tool" id="gridToggle" title="Toggle grid">▦</button><div class="toolsep"></div><button class="tool" id="helpBtn" title="Keyboard shortcuts">?</button></aside>
+<button class="tool active" data-tool="pen" title="Brush (B)">✎</button><button class="tool" data-tool="eraser" title="Eraser (E)">⌫</button><button class="tool" data-tool="line" title="Line">／</button><button class="tool" data-tool="rect" title="Rectangle">▱</button><button class="tool" data-tool="ellipse" title="Ellipse">◯</button><button class="tool" data-tool="text" title="Text">T</button><button class="tool" data-tool="select" title="Select / transform">↖</button><button class="tool" data-tool="hand" title="Hand / pan">✋</button><div class="toolsep"></div><button class="tool" id="addText" title="Add text">T+</button><button class="tool" id="importImage" title="Import image">▧</button><input id="imageFile" type="file" accept="image/*" multiple hidden><button class="tool" id="characterLibraryOpen" title="Character Library">♟</button><button class="tool" id="flipH" title="Flip horizontal">↔</button><button class="tool" id="flipV" title="Flip vertical">↕</button><button class="tool" id="rotateLeft" title="Rotate left">⟲</button><button class="tool" id="rotateRight" title="Rotate right">⟳</button><button class="tool" id="centerObject" title="Center selected">⊙</button><button class="tool" id="fitObject" title="Fit selected">□</button><button class="tool" id="clearFrame" title="Clear current frame">⌧</button><button class="tool sun-tool" id="sunTool" title="Toggle sunlight and open light controls" aria-label="Sunlight" aria-pressed="false">☀</button><button class="tool" id="gridToggle" title="Toggle grid">▦</button><div class="toolsep"></div><button class="tool" id="helpBtn" title="Keyboard shortcuts">?</button></aside>
 <section class="canvasArea"><div class="canvasbar"><button id="play">▶ Play</button><button id="inspectorToggle" class="inspector-toggle" aria-expanded="false">Tools</button><button id="animatedDrawingsOpen" class="primary" type="button">Animated Drawings</button><button id="stop">■ Stop</button><label>FPS</label><select id="fps"><option>12</option><option selected>24</option><option>25</option><option>30</option><option>60</option></select><label>Zoom</label><select id="zoom"><option>50%</option><option>75%</option><option selected>100%</option><option>125%</option><option>150%</option></select><label>Onion</label><button id="onion" class="active">ON</button><label>Prev</label><input id="prevOpacity" type="range" min="0" max="60" value="22" style="width:65px"><label>Next</label><input id="nextOpacity" type="range" min="0" max="60" value="18" style="width:65px"><label class="sun-power-control"><span>POWER</span><input id="sunPowerTop" type="range" min="0" max="100" value="55" aria-label="Sunlight power"><b id="sunPowerTopLabel">55%</b></label></div></div><div class="stagewrap"><div id="stage" class="stagebox"></div><div id="sunGuide" class="sun-guide" aria-label="Sun guide; drag to change light direction" title="Drag to change light direction">☼</div></div></section>
 <section class="timeline"><div class="timehead"><b>Timeline</b><button id="addFrame">＋ Frame</button><button id="duplicateFrame">Duplicate</button><button id="deleteFrame">Delete</button><button id="prevFrame">◀</button><button id="nextFrame">▶</button><label class="small">Hold</label><select id="hold" style="width:62px"><option>1</option><option>2</option><option>3</option><option>4</option><option>6</option><option>8</option></select><label class="small">Transition</label><select id="transition"><option value="cut">Cut</option><option value="fade">Fade</option><option value="dissolve">Dissolve</option><option value="slide">Slide</option><option value="wipe">Wipe</option><option value="zoom">Zoom</option></select><span class="spacer"></span><span class="small" id="frameCount">1 frame</span></div><div class="frames" id="frames"></div><div class="audioRow"><button id="addAudio">＋ Audio</button><input id="audioFile" type="file" accept="audio/*" hidden><span class="small" id="audioName">No soundtrack</span><div id="wave"></div><button id="removeAudio">×</button></div></section>
 <aside class="inspector">
@@ -525,7 +548,7 @@ function toggleSunlight(force){
  applySunlight();
  toast(sunEnabled?'Sunlight on — adjust the sun guide and light settings':'Sunlight off');
 }
-function bindStage(){stage.off('pointerdown pointermove pointerup pointercancel click tap');stage.on('pointerdown',e=>{if(playing)return;const p=stage.getPointerPosition();if(!p)return;const q={x:p.x/stage.scaleX(),y:p.y/stage.scaleY()};if(tool==='hand'){return}if(tool==='select'){let tr=stage.findOne('Transformer');if(!tr){tr=new Konva.Transformer({rotateEnabled:true,enabledAnchors:['top-left','top-right','bottom-left','bottom-right']});stage.add(tr)}tr.nodes(e.target===stage?[]:[e.target]);stage.draw();return}if(tool==='hand'){stage.draggable(true);stage.startDrag();return}if(tool==='text'){const txt=prompt('Text for this frame:','Your text');if(txt){const n=new Konva.Text({x:q.x,y:q.y,text:txt,fontSize:28,fill:color,draggable:true});activeLayer().add(n);commit()}return}saveHistory();if(tool==='pen'||tool==='eraser'){drawing=new Konva.Line({points:[q.x,q.y],stroke:tool==='eraser'?'#ffffff':color,strokeWidth:tool==='eraser'?size*4:size,lineCap:'round',lineJoin:'round',opacity,globalCompositeOperation:tool==='eraser'?'destination-out':'source-over',tension:.25});activeLayer().add(drawing)}else{shapeStart=q;if(tool==='line')drawing=new Konva.Line({points:[q.x,q.y,q.x,q.y],stroke:color,strokeWidth:size,opacity,lineCap:'round'});if(tool==='rect')drawing=new Konva.Rect({x:q.x,y:q.y,width:1,height:1,stroke:color,strokeWidth:size,opacity});if(tool==='ellipse')drawing=new Konva.Ellipse({x:q.x,y:q.y,radiusX:1,radiusY:1,stroke:color,strokeWidth:size,opacity});if(drawing)activeLayer().add(drawing)}});
+function bindStage(){stage.off('pointerdown pointermove pointerup pointercancel click tap');stage.on('pointerdown',e=>{if(playing)return;const p=stage.getPointerPosition();if(!p)return;const q={x:p.x/stage.scaleX(),y:p.y/stage.scaleY()};if(tool==='hand'){return}if(tool==='select'){let tr=stage.findOne('Transformer');if(!tr){tr=new Konva.Transformer({rotateEnabled:true,enabledAnchors:['top-left','top-right','bottom-left','bottom-right'],ignoreStroke:true});stage.add(tr)}const picked=e.target===stage||e.target===tr?null:e.target;if(e.evt&&e.evt.shiftKey&&picked){const nodes=tr.nodes().slice(),at=nodes.indexOf(picked);if(at>=0)nodes.splice(at,1);else nodes.push(picked);tr.nodes(nodes)}else tr.nodes(picked?[picked]:[]);stage.draw();return}if(tool==='hand'){stage.draggable(true);stage.startDrag();return}if(tool==='text'){const txt=prompt('Text for this frame:','Your text');if(txt){const n=new Konva.Text({x:q.x,y:q.y,text:txt,fontSize:28,fill:color,draggable:true});activeLayer().add(n);commit()}return}saveHistory();if(tool==='pen'||tool==='eraser'){drawing=new Konva.Line({points:[q.x,q.y],stroke:tool==='eraser'?'#ffffff':color,strokeWidth:tool==='eraser'?size*4:size,lineCap:'round',lineJoin:'round',opacity,globalCompositeOperation:tool==='eraser'?'destination-out':'source-over',tension:.25});activeLayer().add(drawing)}else{shapeStart=q;if(tool==='line')drawing=new Konva.Line({points:[q.x,q.y,q.x,q.y],stroke:color,strokeWidth:size,opacity,lineCap:'round'});if(tool==='rect')drawing=new Konva.Rect({x:q.x,y:q.y,width:1,height:1,stroke:color,strokeWidth:size,opacity});if(tool==='ellipse')drawing=new Konva.Ellipse({x:q.x,y:q.y,radiusX:1,radiusY:1,stroke:color,strokeWidth:size,opacity});if(drawing)activeLayer().add(drawing)}});
 stage.on('pointermove',()=>{if(!drawing)return;const p=stage.getPointerPosition();if(!p)return;const q={x:p.x/stage.scaleX(),y:p.y/stage.scaleY()};if(tool==='pen'||tool==='eraser')drawing.points([...drawing.points(),q.x,q.y]);if(tool==='line')drawing.points([shapeStart.x,shapeStart.y,q.x,q.y]);if(tool==='rect')drawing.setAttrs({x:Math.min(q.x,shapeStart.x),y:Math.min(q.y,shapeStart.y),width:Math.abs(q.x-shapeStart.x),height:Math.abs(q.y-shapeStart.y)});if(tool==='ellipse')drawing.setAttrs({x:(q.x+shapeStart.x)/2,y:(q.y+shapeStart.y)/2,radiusX:Math.abs(q.x-shapeStart.x)/2,radiusY:Math.abs(q.y-shapeStart.y)/2});activeLayer().batchDraw()});
 stage.on('pointerup pointercancel',()=>{if(drawing){drawing=null;shapeStart=null;applySunlight();commit()}});
 }
@@ -690,13 +713,20 @@ $('background').addEventListener('focus',()=>openInspectorSection('Frame & stage
 initStage();frames=[{layers:artLayers.map(l=>l.toJSON()),hold:1,transition:'cut',background,preview:stage.toDataURL({pixelRatio:.25})}];renderFrames();checkApi();
 try{const saved=JSON.parse(localStorage.getItem('frameStudioAuto')||'null');if(saved&&saved.frames?.length){W=Number(saved.w)||960;H=Number(saved.h)||540;frames=saved.frames;current=Math.min(saved.current||0,frames.length-1);$('projectName').value=saved.name||'Recovered project';background=saved.background||'#fff';loadFrame(current);toast('Recovered your last autosaved project')}}catch(e){}
 
-window.frameStudioInsertImage=(dataUrl)=>{
- const im=new Image();
- im.onload=()=>{const maxW=stage.width()*.85,maxH=stage.height()*.85,scale=Math.min(maxW/im.width,maxH/im.height,1);
- const node=new Konva.Image({image:im,x:(stage.width()-im.width*scale)/2,y:(stage.height()-im.height*scale)/2,width:im.width*scale,height:im.height*scale,draggable:true});
- activeLayer().add(node);const tr=stage.findOne('Transformer');if(tr)tr.nodes([node]);stage.batchDraw();commit();toast('Rig pose added to canvas')};
- im.src=dataUrl;
+window.frameStudioInsertImages=async(items)=>{
+ if(!Array.isArray(items)||!items.length)return [];
+ saveHistory();
+ const loaded=await Promise.all(items.map(item=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve({item,im});im.onerror=reject;im.src=item.dataUrl})));
+ const nodes=loaded.map(({item,im})=>{
+  let w=Number(item.width),h=Number(item.height);
+  if(!(w>0&&h>0)){const maxW=Number(item.maxWidth)||Math.min(500,stage.width()*.45),maxH=Number(item.maxHeight)||Math.min(420,stage.height()*.78),scale=Math.min(maxW/im.width,maxH/im.height,1);w=im.width*scale;h=im.height*scale}
+  const x=Number.isFinite(Number(item.x))?Number(item.x):(stage.width()-w)/2,y=Number.isFinite(Number(item.y))?Number(item.y):(stage.height()-h)/2;
+  const node=new Konva.Image({image:im,x,y,width:w,height:h,draggable:true,name:item.name||'Character part'});
+  activeLayer().add(node);return node;
+ });
+ const tr=stage.findOne('Transformer');if(tr)tr.nodes(nodes);stage.batchDraw();commit();return nodes;
 };
+window.frameStudioInsertImage=(dataUrl)=>window.frameStudioInsertImages([{dataUrl,name:'Imported drawing'}]);
 
 })();
 </script>
@@ -716,5 +746,39 @@ window.frameStudioInsertImage=(dataUrl)=>{
   <p class="rig-note">Drag the blue joint points to fit your character. Walk, dance and jump animate the skeleton guide in your browser. Your original drawing stays unchanged; this lightweight first rig version animates the guide, not individual image body parts. Add pose to canvas inserts the current drawing with its joint guide.</p>
  </div>
 </div>
-<script src="./animated-drawings.js"></script>
+ 
+<div id="characterLibrary" class="character-modal" role="dialog" aria-modal="true" aria-label="Character Library">
+ <div class="character-card">
+  <div class="character-head"><div><h2>Character Library & Parts Studio</h2><div class="character-note">Import a turnaround sheet, crop each character separately, then cut out body parts to animate them independently.</div></div><button id="characterLibraryClose">✕ Close</button></div>
+  <div class="character-toolbar">
+   <label class="primary" for="characterSheetUpload">＋ Upload character sheet</label><input id="characterSheetUpload" type="file" accept="image/*" hidden>
+   <span class="character-note" id="characterSourceName">No sheet loaded</span>
+   <input id="characterCropName" type="text" placeholder="Character name (e.g. Arjun)">
+   <button id="characterAddCrop" class="primary">＋ Add crop as character</button>
+  </div>
+  <div class="character-layout">
+   <div class="character-source">
+    <div class="character-mode" id="characterModeLabel">CHARACTER CROP · Drag a box around one character</div>
+    <canvas id="characterSheetCanvas" width="1000" height="600"></canvas>
+    <p class="character-note">For the library: drag a rectangle around one character or one turnaround view, enter a name, and add it. To separate limbs, choose Edit parts on a character, then trace around each head, arm, hand, torso or leg.</p>
+    <div class="character-actions">
+     <select id="characterPartName"><option>Head / face</option><option>Expression</option><option>Neck</option><option>Torso</option><option>Upper arm L</option><option>Forearm L</option><option>Hand L</option><option>Upper arm R</option><option>Forearm R</option><option>Hand R</option><option>Pelvis</option><option>Thigh L</option><option>Lower leg L</option><option>Foot L</option><option>Thigh R</option><option>Lower leg R</option><option>Foot R</option><option>Custom part</option></select>
+     <button id="characterAddPart" disabled>＋ Save traced body part</button>
+     <button id="characterBackToSheet">Back to sheet</button>
+    </div>
+    <div class="character-note" id="characterStorageNote">Saved in this browser</div>
+   </div>
+   <aside class="character-side">
+    <h3>CHARACTERS · Select one or many</h3>
+    <div id="characterCards"></div>
+    <div class="character-actions"><button id="characterSelectAll">Select all</button><button id="characterClearSelection">Clear selection</button></div>
+    <div class="character-actions"><button id="characterStartParts">Edit parts of selected</button></div>
+    <div class="character-actions"><button id="characterAddSelected" class="primary">Add selected characters to canvas</button></div>
+    <div class="character-actions"><button id="characterAddParts">Add selected body parts to canvas</button></div>
+    <p class="character-note">Each inserted character or body part becomes its own editable canvas object. Use the Select tool to move, rotate and resize. Hold Shift while selecting on the canvas to select multiple objects. Use Bring forward / Send back to change overlap.</p>
+   </aside>
+  </div>
+ </div>
+</div>
+<script src="./animated-drawings.js"></script>\n<script src="./character-library.js"></script>
 </body></html>
