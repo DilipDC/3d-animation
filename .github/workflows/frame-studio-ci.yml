@@ -1,4 +1,4 @@
-name: Frame Studio CI # validates patched API package, MCP handshake, and auth
+name: Frame Studio CI # validates patched API package, MCP handshake, auth, and clean-package regression
 on:
   push:
     paths:
