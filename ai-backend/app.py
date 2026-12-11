@@ -270,6 +270,9 @@ MCP_TOOLS.extend([
  {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}},
  {"name":"frame_studio_editor_results","description":"Read recent execution results reported by the paired browser editor.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}}
 ])
+for _mcp_tool in MCP_TOOLS:
+ _mcp_tool["securitySchemes"]=[{"type":"oauth2","scopes":["frame_studio"]}]
+
 EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
 
 @app.post("/mcp")
