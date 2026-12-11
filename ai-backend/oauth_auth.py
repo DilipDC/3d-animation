@@ -82,6 +82,11 @@ def protected_resource_metadata():
 def authorization_server_metadata():
     return _base_metadata()
 
+@router.get("/.well-known/openid-configuration")
+def openid_configuration_metadata():
+    # Compatibility fallback used by OAuth clients that probe OIDC discovery.
+    return _base_metadata()
+
 
 @router.post("/oauth/register")
 async def register_client(request: Request):
