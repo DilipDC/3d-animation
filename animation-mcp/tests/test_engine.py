@@ -76,3 +76,16 @@ def test_audio_track_is_muxed_and_output_is_atomic(tmp_path, monkeypatch):
     assert not final.with_name(final.stem+".part.mp4").exists()
     probe=subprocess.run(["ffprobe","-v","error","-select_streams","a:0","-show_entries","stream=codec_name","-of","csv=p=0",str(final)],capture_output=True,text=True)
     assert probe.returncode==0 and "aac" in probe.stdout
+
+def test_image_prop_layer_is_composited(tmp_path, monkeypatch):
+    from PIL import Image
+    from animation_mcp.engine import _draw_frame
+    monkeypatch.setenv("ANIMATION_MCP_DATA_DIR", str(tmp_path))
+    assets=tmp_path/"assets"/"image-prop"; assets.mkdir(parents=True)
+    Image.new("RGBA",(30,30),(255,0,0,255)).save(assets/"red.png")
+    p={"id":"image-prop","aspect_ratio":"9:16","fps":6,"duration":1,"background":"#000000",
+       "scenes":[{"id":"one","start":0,"duration":1,"caption":"","characters":[],"props":[],"camera":{},
+                  "image_props":[{"asset_id":"prop","x":0.5,"y":0.5,"scale":1,"rotation":0}]}],
+       "assets":[{"id":"prop","name":"Red square","type":"prop","file":"red.png"}]}
+    frame=_draw_frame(p,0.5,assets)
+    assert frame.getpixel((360,640)) == (255,0,0)
