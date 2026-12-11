@@ -40,3 +40,5 @@ services:
         value: http
       - key: ANIMATION_MCP_DATA_DIR
         value: /tmp/animation-mcp
+      - key: MCP_API_KEY
+        generateValue: true
