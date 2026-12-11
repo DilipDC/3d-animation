@@ -8,16 +8,12 @@ from mcp.server.transport_security import TransportSecuritySettings
 from .engine import root, load_project, save_project, validate_project, render
 
 PUBLIC_HOST = os.getenv("MCP_PUBLIC_HOST", "dilip-animation-mcp.onrender.com")
-mcp=FastMCP(
-    "Dilip 2D Animation Engine",
-    json_response=True,
-    stateless_http=True,
-    transport_security=TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=[PUBLIC_HOST, "localhost:*", "127.0.0.1:*"],
-        allowed_origins=[f"https://{PUBLIC_HOST}", "http://localhost:*", "http://127.0.0.1:*"],
-    ),
+TRANSPORT_SECURITY = TransportSecuritySettings(
+    enable_dns_rebinding_protection=True,
+    allowed_hosts=[PUBLIC_HOST, f"{PUBLIC_HOST}:*", "localhost:*", "127.0.0.1:*"],
+    allowed_origins=[f"https://{PUBLIC_HOST}", "http://localhost:*", "http://127.0.0.1:*"],
 )
+mcp=FastMCP("Dilip 2D Animation Engine", json_response=True, stateless_http=True, transport_security=TRANSPORT_SECURITY)
 ID_RE=re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 def _safe_id(value: str):
