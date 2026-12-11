@@ -14,7 +14,7 @@ ADMIN_KEY=os.getenv("FRAME_STUDIO_ADMIN_KEY","")
 ORIGINS=[x.strip() for x in os.getenv("CORS_ORIGINS","https://dilip-frame-studio-manual.onrender.com").split(",") if x.strip()]
 
 app=FastAPI(title="Frame Studio AI Control API",version=APP_VERSION,description="Model-neutral tools for character libraries, 2D rig motion, expressions, animation planning and diagnostics. This API does not alter editor UI or canvas design.")
-app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE","OPTIONS"],allow_headers=["Content-Type","Authorization","X-Agent-Key","X-Admin-Key"])
+app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE","OPTIONS"],allow_headers=["Content-Type","Authorization","X-Agent-Key","X-Admin-Key","X-Editor-Session"])
 
 # The starter cast is immutable to ordinary users. Replace or extend this registry
 # through the privileged admin route; custom user characters remain separate.
@@ -237,3 +237,133 @@ def diagnostics_report(x_agent_key:str|None=Header(default=None,alias="X-Agent-K
 async def http_error_handler(request:Request,exc:HTTPException):
  detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
  return JSONResponse(status_code=exc.status_code,headers={"X-Request-ID":getattr(request.state,"request_id","")},content={"error":{"code":detail.get("code","REQUEST_ERROR"),**detail,"path":request.url.path,"request_id":getattr(request.state,"request_id",None)}})
+
+
+# Model Context Protocol (MCP) adapter.
+# The MCP endpoint exposes only the same least-privilege agent operations as the REST API.
+# Privileged admin-key operations are deliberately not exposed to general AI clients.
+class MCPEnvelope(BaseModel):
+ model_config=ConfigDict(extra="allow")
+ jsonrpc:Literal["2.0"]
+ id:str|int|None=None
+ method:str
+ params:dict[str,Any]=Field(default_factory=dict)
+
+
+MCP_TOOLS=[
+ {"name":"frame_studio_list_characters","description":"List built-in and user characters in Frame Studio.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
+ {"name":"frame_studio_add_character","description":"Add a user character to Frame Studio. Supply a name and optional asset URL/data and rig parts.","inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":80},"asset_url":{"type":"string"},"asset_data":{"type":"string"},"parts":{"type":"array","items":{"type":"object"}},"metadata":{"type":"object"}},"required":["name"],"additionalProperties":False}},
+ {"name":"frame_studio_remove_character","description":"Remove a user-added character. Protected built-in characters cannot be removed by this tool.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"}},"required":["character_id"],"additionalProperties":False}},
+ {"name":"frame_studio_animate_character","description":"Create editable rig keyframes for idle, walk, run, jump, dance, wave, talk, blink, shake, nod, turn or custom motion.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"},"motion":{"type":"string","enum":sorted(MOTIONS)},"duration_ms":{"type":"integer","minimum":100,"maximum":120000},"intensity":{"type":"number","minimum":0,"maximum":2},"speed":{"type":"number","minimum":0.1,"maximum":5},"loop":{"type":"boolean"},"expression":{"type":"string","enum":sorted(EXPRESSIONS)}},"required":["character_id","motion"],"additionalProperties":False}},
+ {"name":"frame_studio_set_expression","description":"Set a character facial expression preset.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"},"expression":{"type":"string","enum":sorted(EXPRESSIONS)}},"required":["character_id","expression"],"additionalProperties":False}},
+ {"name":"frame_studio_transform_part","description":"Return a validated transform for a named rig body part.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"},"part":{"type":"string","enum":sorted(PARTS)},"transform":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"rotation":{"type":"number"},"scale_x":{"type":"number"},"scale_y":{"type":"number"}},"minProperties":1,"additionalProperties":False}},"required":["character_id","part","transform"],"additionalProperties":False}},
+ {"name":"frame_studio_diagnostics","description":"Read recent API errors and service configuration checks.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}}
+]
+
+MCP_TOOLS.extend([
+ {"name":"frame_studio_pair_editor","description":"Pair the browser editor using its six-digit code. The browser keeps its session token private.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}},
+ {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}},
+ {"name":"frame_studio_editor_results","description":"Read recent execution results reported by the paired browser editor.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}}
+])
+EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
+
+@app.post("/mcp")
+async def mcp_endpoint(body:MCPEnvelope, x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
+ require_agent(x_agent_key)
+ if body.method=="initialize":
+  version=body.params.get("protocolVersion","2025-03-26")
+  if version not in {"2025-03-26","2024-11-05"}:
+   return JSONResponse(status_code=400,content={"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Unsupported MCP protocol version"}})
+  return {"jsonrpc":"2.0","id":body.id,"result":{"protocolVersion":version,"capabilities":{"tools":{"listChanged":False}},"serverInfo":{"name":"Dilip Frame Studio AI Tools","version":APP_VERSION}}}
+ if body.method=="notifications/initialized": return Response(status_code=202)
+ if body.method=="ping": return {"jsonrpc":"2.0","id":body.id,"result":{}}
+ if body.method=="tools/list":
+  return {"jsonrpc":"2.0","id":body.id,"result":{"tools":MCP_TOOLS}}
+ if body.method=="tools/call":
+  name=body.params.get("name")
+  args=body.params.get("arguments") or {}
+  try:
+   if name=="frame_studio_pair_editor":
+    code=args.get("pairing_code","")
+    session=EDITOR_SESSIONS.get(code)
+    if not session or session["expires"]<time.time():
+     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pairing code is invalid or expired"}}
+    session["paired"]=True
+    result={"paired":True,"message":"Editor paired. The browser receives its own private session token."}
+   elif name=="frame_studio_editor_command":
+    code=args.get("pairing_code",""); session=EDITOR_SESSIONS.get(code)
+    if not session or not session.get("paired") or session["expires"]<time.time():
+     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pair the browser editor first; pairing code may have expired."}}
+    action=args.get("action"); payload=args.get("payload") or {}
+    command_id=str(uuid.uuid4())
+    session["commands"].append({"id":command_id,"action":action,"payload":payload,"created":time.time()})
+    if len(session["commands"])>100: session["commands"]=session["commands"][-100:]
+    result={"queued":True,"command_id":command_id,"action":action}
+   elif name=="frame_studio_editor_results":
+    session=EDITOR_SESSIONS.get(args.get("pairing_code",""))
+    if not session or not session.get("paired") or session["expires"]<time.time():
+     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pair the browser editor first."}}
+    result={"results":session["results"][-30:]}
+   elif name=="frame_studio_list_characters":
+    result=list_characters(x_agent_key)
+   elif name=="frame_studio_add_character":
+    result=add_character(CharacterIn.model_validate(args),x_agent_key)
+   elif name=="frame_studio_remove_character":
+    result=remove_character(args.get("character_id",""),x_agent_key)
+   elif name=="frame_studio_animate_character":
+    cid=args.get("character_id","")
+    motion=MotionIn.model_validate({k:v for k,v in args.items() if k!="character_id"})
+    result=animate(cid,motion,x_agent_key)
+   elif name=="frame_studio_set_expression":
+    result=expression(args.get("character_id",""),{"expression":args.get("expression")},x_agent_key)
+   elif name=="frame_studio_transform_part":
+    result=transform_part(args.get("character_id",""),args.get("part",""),args.get("transform") or {},x_agent_key)
+   elif name=="frame_studio_diagnostics":
+    result=diagnostics_report(x_agent_key)
+   else:
+    return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Unknown Frame Studio tool"}}
+   import json
+   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":json.dumps(result,ensure_ascii=False,default=str)}],"structuredContent":result,"isError":False}}
+  except HTTPException as exc:
+   detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
+   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":detail.get("message","Tool call failed")}],"structuredContent":{"status":exc.status_code,"error":detail},"isError":True}}
+  except Exception as exc:
+   log.exception("MCP tool call failed")
+   return {"jsonrpc":"2.0","id":body.id,"result":{"content":[{"type":"text","text":"Invalid tool arguments"}],"isError":True}}
+ return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32601,"message":"Method not found"}}
+
+
+@app.post("/v1/editor/pairing")
+def create_editor_pairing():
+ import secrets
+ code=f"{secrets.randbelow(1000000):06d}"
+ for old_code in list(EDITOR_SESSIONS):
+  if EDITOR_SESSIONS[old_code]["expires"]<time.time(): EDITOR_SESSIONS.pop(old_code,None)
+ EDITOR_SESSIONS[code]={"token":secrets.token_urlsafe(32),"paired":False,"expires":time.time()+300,"commands":[],"results":[]}
+ return {"pairing_code":code,"expires_in":300}
+
+@app.get("/v1/editor/pairing/{code}")
+def poll_editor_pairing(code:str):
+ session=EDITOR_SESSIONS.get(code)
+ if not session or session["expires"]<time.time(): raise HTTPException(404,detail={"code":"PAIRING_EXPIRED","message":"Pairing code expired."})
+ if not session["paired"]: return {"paired":False}
+ return {"paired":True,"session_token":session["token"]}
+
+def editor_session(token:str|None):
+ if not token: raise HTTPException(401,detail={"code":"EDITOR_SESSION_REQUIRED","message":"A paired editor session token is required."})
+ for session in EDITOR_SESSIONS.values():
+  if session["token"]==token and session["paired"] and session["expires"]>=time.time(): return session
+ raise HTTPException(401,detail={"code":"EDITOR_SESSION_INVALID","message":"Editor session expired or invalid."})
+
+@app.get("/v1/editor/commands")
+def poll_editor_commands(x_editor_session:str|None=Header(default=None,alias="X-Editor-Session")):
+ session=editor_session(x_editor_session)
+ commands=session["commands"];session["commands"]=[]
+ return {"commands":commands}
+
+@app.post("/v1/editor/results")
+def report_editor_results(result:dict[str,Any],x_editor_session:str|None=Header(default=None,alias="X-Editor-Session")):
+ session=editor_session(x_editor_session)
+ session["results"].append({"result":result,"time":time.time()})
+ session["results"]=session["results"][-100:]
+ return {"accepted":True}

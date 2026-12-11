@@ -745,6 +745,31 @@ window.frameStudioInsertImages=async(items)=>{
 };
 window.frameStudioInsertImage=(dataUrl)=>window.frameStudioInsertImages([{dataUrl,name:'Imported drawing'}]);
 
+window.frameStudioAgent={
+ status:()=>({ok:true,width:W,height:H,frames:frames.length,current_frame:current+1,fps:Number($('fps').value),layers:artLayers.length,project:$('projectName').value}),
+ async execute(action,p={}) {
+  const text=(v,max=2000)=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw new Error('Invalid text input');return v.trim()};
+  const num=(v,min,max)=>{const n=Number(v);if(!Number.isFinite(n)||n<min||n>max)throw new Error('Numeric value out of range');return n};
+  switch(action){
+   case 'status': return this.status();
+   case 'add_frame': newFrame(false);return {ok:true,frames:frames.length};
+   case 'duplicate_frame': newFrame(true);return {ok:true,frames:frames.length};
+   case 'set_background': {const v=text(p.color,20);if(!/^#[0-9a-fA-F]{6}$/.test(v))throw new Error('Use a six-digit HEX colour');background=v;$('background').value=v;container.style.background=v;commit();return {ok:true,color:v}}
+   case 'set_project_name': {$('projectName').value=text(p.name,100);projectName=$('projectName').value;commit();return {ok:true,name:projectName}}
+   case 'set_fps': {const v=num(p.fps,1,60);if(![12,24,25,30,60].includes(v))throw new Error('FPS must be 12, 24, 25, 30 or 60');$('fps').value=String(v);commit();return {ok:true,fps:v}}
+   case 'set_transition': {const v=text(p.transition,20);if(!['cut','fade','dissolve','slide','wipe','zoom'].includes(v))throw new Error('Unsupported transition');$('transition').value=v;commit();return {ok:true,transition:v}}
+   case 'set_hold': {const v=num(p.frames,1,600);$('hold').value=String(Math.round(v));commit();return {ok:true,hold:Math.round(v)}}
+   case 'add_text': {const value=text(p.text,500);const node=new Konva.Text({x:num(p.x??80,0,W),y:num(p.y??80,0,H),text:value,fontSize:num(p.font_size??36,8,160),fontFamily:'Arial',fill:p.color&&/^#[0-9a-fA-F]{6}$/.test(p.color)?p.color:'#202020',draggable:true});activeLayer().add(node);commit();return {ok:true,added:'text'}}
+   case 'draw_stroke': {if(!Array.isArray(p.points)||p.points.length<2||p.points.length>2000)throw new Error('Provide 2–2000 points');const points=[];for(const q of p.points)points.push(num(q.x,0,W),num(q.y,0,H));const node=new Konva.Line({points,stroke:p.color&&/^#[0-9a-fA-F]{6}$/.test(p.color)?p.color:'#202020',strokeWidth:num(p.width??5,1,80),lineCap:'round',lineJoin:'round',tension:.2});activeLayer().add(node);commit();return {ok:true,added:'stroke'}}
+   case 'insert_image': {const data=text(p.data_url,10_000_000);if(!data.startsWith('data:image/'))throw new Error('Only image data URLs are allowed');await window.frameStudioInsertImage(data);return {ok:true,added:'image'}}
+   case 'export_video': await exportWebM();return {ok:true,started:'webm export',note:'Browser download should begin when rendering finishes'}
+   case 'export_project': exportJSON();return {ok:true,started:'project JSON download'}
+   default: throw new Error('Unsupported editor command');
+  }
+ }
+};
+
+
 })();
 </script>
 <div id="animatedDrawings" role="dialog" aria-modal="true" aria-label="Animated Drawings">
@@ -799,4 +824,5 @@ window.frameStudioInsertImage=(dataUrl)=>window.frameStudioInsertImages([{dataUr
  </div>
 </div>
 <script src="./animated-drawings.js"></script>\n<script src="./character-library.js"></script>
+<script src="./agent-bridge.js"></script>
 </body></html>
