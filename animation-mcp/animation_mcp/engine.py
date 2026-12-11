@@ -66,9 +66,23 @@ def _draw_frame(project: dict, t: float, assets: Path) -> Image.Image:
     draw=ImageDraw.Draw(frame)
     active=next((s for s in reversed(project["scenes"]) if s["start"] <= t < s["start"]+s["duration"]),project["scenes"][-1])
     local=max(0,min(1,(t-active["start"])/active["duration"]))
-    cam=active.get("camera",{})
-    zoom=float(cam.get("zoom",1.0)); zoom=max(.6,min(2.0,zoom))
-    shake=float(cam.get("shake",0)); dx=math.sin(t*45)*shake; dy=math.cos(t*39)*shake
+    cam=dict(active.get("camera",{}))
+    camera_keys=sorted(cam.get("keyframes",[]),key=lambda key:float(key.get("t",0)))
+    if camera_keys:
+        left=camera_keys[0]; right=camera_keys[-1]
+        for candidate in camera_keys:
+            if float(candidate.get("t",0))<=local: left=candidate
+            if float(candidate.get("t",0))>=local:
+                right=candidate
+                break
+        span=max(.0001,float(right.get("t",0))-float(left.get("t",0)))
+        u=_ease((local-float(left.get("t",0)))/span,right.get("easing","linear"))
+        for field,default in (("x",0.0),("y",0.0),("zoom",1.0),("shake",0.0)):
+            a=float(left.get(field,cam.get(field,default))); b=float(right.get(field,a))
+            cam[field]=a+(b-a)*u
+    zoom=max(.6,min(2.0,float(cam.get("zoom",1.0))))
+    shake=max(0.0,min(60.0,float(cam.get("shake",0))))
+    dx=math.sin(t*45)*shake; dy=math.cos(t*39)*shake
     cx=w/2+float(cam.get("x",0)); cy=h/2+float(cam.get("y",0))
     # Scene backdrop and optional image layer.
     bg=active.get("background_asset")
@@ -132,7 +146,20 @@ def _draw_frame(project: dict, t: float, assets: Path) -> Image.Image:
         if rotation: im=im.rotate(-rotation,resample=Image.Resampling.BICUBIC,expand=True)
         px=int(cx+(x*w-cx)*zoom+dx-im.width/2); py=int(cy+(y*h-cy)*zoom+dy-im.height+bounce*h)
         frame.paste(im,(px,py),im)
-    # Foreground props and hand-drawn speech balloons.
+    # Foreground image props are drawn above character layers.
+    for prop in active.get("image_props",[]):
+        asset=next((a for a in project.get("assets",[]) if a["id"]==prop.get("asset_id")),None)
+        if not asset: continue
+        im=_image_asset(asset,assets,(int(w*.28),int(h*.28)))
+        if not im: continue
+        scale=max(.1,min(3.0,float(prop.get("scale",1))))
+        im=im.resize((max(1,int(im.width*scale)),max(1,int(im.height*scale))),Image.Resampling.LANCZOS)
+        rotation=float(prop.get("rotation",0))
+        if rotation: im=im.rotate(-rotation,resample=Image.Resampling.BICUBIC,expand=True)
+        px=int(float(prop.get("x",.5))*w-im.width/2)
+        py=int(float(prop.get("y",.5))*h-im.height/2)
+        frame.paste(im,(px,py),im)
+    # Text props and hand-drawn speech balloons are drawn on top.
     for prop in active.get("props",[]):
         x=int(float(prop.get("x",.5))*w); y=int(float(prop.get("y",.5))*h)
         text=prop.get("text","")
