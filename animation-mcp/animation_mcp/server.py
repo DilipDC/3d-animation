@@ -1,5 +1,5 @@
 from __future__ import annotations
-import base64, json, os, re, shutil, uuid
+import base64, json, os, re, secrets, shutil, uuid
 from pathlib import Path
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
@@ -14,6 +14,22 @@ TRANSPORT_SECURITY = TransportSecuritySettings(
     allowed_origins=[f"https://{PUBLIC_HOST}", "http://localhost:*", "http://127.0.0.1:*"],
 )
 mcp=FastMCP("Dilip 2D Animation Engine", json_response=True, stateless_http=True, transport_security=TRANSPORT_SECURITY)
+class ApiKeyMiddleware:
+    """Optional bearer-token gate for MCP requests; health and file downloads stay public."""
+    def __init__(self, app, api_key: str):
+        self.app=app
+        self.api_key=("Bearer "+api_key).encode()
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type")=="http" and scope.get("path","").startswith("/mcp"):
+            headers={key.lower():value for key,value in scope.get("headers",[])}
+            supplied=headers.get(b"authorization",b"")
+            if not secrets.compare_digest(supplied,self.api_key):
+                response=JSONResponse({"error":"Unauthorized; provide Authorization: Bearer <MCP_API_KEY>"},status_code=401,headers={"WWW-Authenticate":"Bearer"})
+                await response(scope,receive,send)
+                return
+        await self.app(scope,receive,send)
+
 ID_RE=re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 def _safe_id(value: str):
@@ -218,6 +234,9 @@ def main():
         return
     import uvicorn
     app = mcp.streamable_http_app()
+    api_key=os.getenv("MCP_API_KEY","").strip()
+    if api_key:
+        app=ApiKeyMiddleware(app,api_key)
     uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "10000")))
 
 if __name__=="__main__": main()
