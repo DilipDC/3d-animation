@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from PIL import Image
 from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.responses import JSONResponse,FileResponse
 from starlette.routing import Route,Mount
@@ -146,7 +147,7 @@ def make_http_app():
    Route("/",health,methods=["GET","HEAD"]),
    Route("/health",health),
    Route("/renders/{name:str}",download),
-   Mount("/",app=mcp.streamable_http_app())
+   Mount("/",app=mcp.streamable_http_app(transport_security=TransportSecuritySettings(allowed_hosts=["dilip-2d-animation-mcp.onrender.com","dilip-2d-animation-mcp.onrender.com:*"])))
   ],
   lifespan=lifespan
 )
