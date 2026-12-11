@@ -222,6 +222,197 @@ input[type=checkbox]{accent-color:#f5c451!important}
 .rig-note,.small,.status,.help{color:#a5adb5!important}
 .toast{background:linear-gradient(110deg,#a94f28,#70472c)!important;border-color:#ffad75!important}
 
+
+
+/* Colour panel repair — isolated styling, stable swatches and consistent contrast */
+.inspector .color-picker-field{
+  display:grid!important;
+  gap:10px!important;
+  margin:0!important;
+  padding:0!important;
+  color:var(--text);
+}
+.inspector .color-picker-field > label{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  color:#cbd5e1!important;
+  font-size:12px!important;
+  font-weight:650;
+}
+.inspector .color-hex{
+  float:none!important;
+  color:#ffad70!important;
+  font:600 11px ui-monospace,SFMono-Regular,Consolas,monospace!important;
+}
+.inspector .color-picker-main{
+  display:flex!important;
+  align-items:center;
+  gap:12px;
+  min-height:84px;
+  padding:12px!important;
+  background:linear-gradient(145deg,#202630,#191f28)!important;
+  border:1px solid #39424c!important;
+  border-radius:13px!important;
+  box-shadow:inset 0 1px 0 #ffffff08,0 5px 14px #0003;
+}
+.inspector #color{
+  display:block!important;
+  flex:0 0 64px!important;
+  width:64px!important;
+  height:64px!important;
+  min-width:64px!important;
+  min-height:64px!important;
+  padding:0!important;
+  border:3px solid #59636f!important;
+  border-radius:50%!important;
+  background:transparent!important;
+  overflow:hidden;
+  cursor:pointer;
+  appearance:none;
+  -webkit-appearance:none;
+  box-shadow:0 2px 9px #0008,0 0 0 3px #ffffff0a;
+}
+.inspector #color::-webkit-color-swatch-wrapper{padding:0!important}
+.inspector #color::-webkit-color-swatch{border:0!important;border-radius:50%!important}
+.inspector #color::-moz-color-swatch{border:0!important;border-radius:50%!important}
+.inspector .color-picker-hint{
+  color:#aeb9c7!important;
+  font-size:11px!important;
+  line-height:1.45!important;
+}
+.inspector .palette-head{
+  display:flex!important;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin:2px 0 0!important;
+  color:#d5deea!important;
+  font-size:11px!important;
+  font-weight:700!important;
+}
+.inspector .palette-toggle{
+  flex:0 0 auto;
+  min-height:28px;
+  padding:4px 9px!important;
+  border:1px solid #46515d!important;
+  border-radius:8px!important;
+  background:#252d37!important;
+  color:#e7edf5!important;
+  font-size:10px!important;
+}
+.inspector .palette-toggle:hover{
+  border-color:#ff995c!important;
+  background:#303943!important;
+  box-shadow:0 0 0 2px #ff995c18!important;
+}
+.inspector .color-palette{
+  display:grid!important;
+  grid-template-columns:repeat(9,minmax(0,1fr))!important;
+  gap:9px!important;
+  min-height:54px;
+  padding:10px 8px!important;
+  background:#171d25!important;
+  border:1px solid #3a434d!important;
+  border-radius:12px!important;
+  align-items:center;
+}
+.inspector .color-swatch{
+  display:block!important;
+  justify-self:center;
+  align-self:center;
+  width:100%!important;
+  max-width:22px;
+  min-width:0!important;
+  min-height:0!important;
+  aspect-ratio:1/1!important;
+  padding:0!important;
+  border:2px solid #69737e!important;
+  border-radius:50%!important;
+  background:var(--swatch,#667085)!important;
+  background-color:var(--swatch,#667085)!important;
+  box-shadow:inset 0 0 0 1px #0003,0 1px 2px #0005!important;
+  opacity:1!important;
+  visibility:visible!important;
+  cursor:pointer;
+  transform:none;
+  transition:transform .14s ease,border-color .14s ease,box-shadow .14s ease!important;
+}
+.inspector .color-swatch:hover{
+  z-index:1;
+  transform:scale(1.16)!important;
+  border-color:#fff!important;
+  box-shadow:0 0 0 2px #ff995c55,0 2px 7px #0008!important;
+}
+.inspector .color-swatch.selected{
+  border-color:#fff!important;
+  outline:2px solid #ff995c!important;
+  outline-offset:2px;
+  box-shadow:0 0 0 4px #ff995c22,inset 0 0 0 1px #0003!important;
+}
+.inspector #colorPalette.collapsed .color-swatch:nth-child(n+19){display:none!important}
+.inspector #colorPalette.expanded .color-swatch{display:block!important}
+.inspector .hex-field{
+  display:grid!important;
+  gap:6px!important;
+  margin:0!important;
+}
+.inspector .hex-field label{
+  color:#b8c3d1!important;
+  font-size:11px!important;
+}
+.inspector .hex-field input{
+  width:100%!important;
+  min-height:38px;
+  padding:9px 10px!important;
+  background:#171d25!important;
+  color:#f3f6fa!important;
+  border:1px solid #3d4854!important;
+  border-radius:9px!important;
+  font:12px ui-monospace,SFMono-Regular,Consolas,monospace!important;
+  letter-spacing:.3px;
+}
+.inspector .hex-field input:focus{
+  border-color:#ff995c!important;
+  box-shadow:0 0 0 3px #ff995c20!important;
+  outline:none!important;
+}
+.inspector .recent-palette{
+  display:flex!important;
+  flex-wrap:wrap;
+  align-items:center;
+  align-content:center;
+  gap:9px!important;
+  min-height:48px;
+}
+.inspector .recent-palette .color-swatch{
+  width:27px!important;
+  max-width:27px;
+  flex:0 0 27px!important;
+}
+.inspector .recent-palette .small{
+  color:#8491a0!important;
+  font-size:10px!important;
+}
+.inspector .color-picker-field + .field{
+  margin-top:12px!important;
+}
+.inspector .color-picker-field input[type=range],
+.inspector .color-picker-field + .field input[type=range]{
+  accent-color:#ff995c!important;
+}
+@media(max-width:560px){
+  .inspector .color-palette{
+    grid-template-columns:repeat(7,minmax(0,1fr))!important;
+    gap:9px!important;
+    padding:10px 9px!important;
+  }
+  .inspector .color-swatch{max-width:25px}
+  .inspector .color-picker-main{min-height:80px;padding:10px!important}
+  .inspector #color{width:60px!important;height:60px!important;flex-basis:60px!important;min-width:60px!important}
+}
+
 </style></head><body>
 <header class="top"><div class="brand">FRAME <b>STUDIO</b></div><input id="projectName" class="projectname" value="Untitled animation" aria-label="Project name"><button id="newProject">New</button><button id="saveProject">Save</button><button id="openProject">Open</button><input id="projectFile" type="file" accept=".json,application/json" hidden><button id="undo">↶</button><button id="redo">↷</button><div class="spacer"></div><button id="helpNew">Help</button><button id="agentConnect">AI Link</button><span class="status" id="apiStatus">Ready</span><button id="exportVideo" class="primary">Export</button></header>
 <main class="workspace">
