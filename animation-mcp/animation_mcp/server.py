@@ -2,7 +2,8 @@ from __future__ import annotations
 import base64, json, os, re, uuid
 from pathlib import Path
 from typing import Any
-from mcp.server.fastmcp import FastMCP\nfrom mcp.server.transport_security import TransportSecuritySettings
+from mcp.server.fastmcp import FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
 from .engine import root, load_project, save_project, validate_project, render
 
 mcp=FastMCP("Dilip 2D Animation Engine",json_response=True,stateless_http=True,transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
