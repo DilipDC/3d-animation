@@ -3,17 +3,43 @@ on:
   push:
     paths:
       - "frame-studio.zip.b64.part*"
+      - "manual-studio/**"
+      - "render.yaml"
+      - "README.md"
       - ".github/workflows/frame-studio-ci.yml"
   pull_request:
     paths:
       - "frame-studio.zip.b64.part*"
+      - "manual-studio/**"
+      - "render.yaml"
+      - "README.md"
       - ".github/workflows/frame-studio-ci.yml"
 jobs:
+  manual-editor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate editor script syntax and core UI
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('manual-studio/index.html', 'utf8');
+          const script = html.match(/<script>([\\s\\S]*)<\\/script>/);
+          if (!script) throw new Error('Editor script not found');
+          new Function(script[1]);
+          for (const feature of ['Onion','Timeline','Export video','addFrame','duplicateFrame','exportWebM','WaveSurfer','Konva']) {
+            if (!html.includes(feature)) throw new Error('Missing editor feature: ' + feature);
+          }
+          console.log('Manual editor syntax and feature checks passed');
+          NODE
   backend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Rebuild source archive
+      - name: Rebuild backend source package
         run: |
           cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip
           unzip -o frame-studio.zip -d .
@@ -25,19 +51,3 @@ jobs:
           pip install -r frame-studio/backend/requirements.txt
           python -m compileall -q frame-studio/backend/app
           cd frame-studio/backend && python -m pytest -q
-  frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Rebuild source archive
-        run: |
-          cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip
-          unzip -o frame-studio.zip -d .
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Install and build
-        working-directory: frame-studio/frontend
-        run: |
-          npm install
-          npm run build
