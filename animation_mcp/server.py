@@ -1,4 +1,4 @@
-import base64,json,os,secrets
+import base64,json,os,secrets\nfrom urllib.parse import urlparse\nimport jwt
 from pathlib import Path
 from PIL import Image
 from mcp.server.fastmcp import FastMCP
@@ -9,7 +9,7 @@ from starlette.responses import JSONResponse,FileResponse
 from starlette.routing import Route,Mount
 from .core import *
 mcp=FastMCP("Dilip 2D Animation MCP",json_response=True)
-@mcp.tool()
+@mcp.tool(meta={"securitySchemes":[{"type":"oauth2","scopes":["animation:read","animation:write"]}]})
 def create_project(name:str,prompt:str="",aspect_ratio:str="9:16",fps:int=24,duration:float=12)->dict:
  """Create animation project. Supported aspect ratios 9:16, 16:9, 1:1."""
  if aspect_ratio not in R or fps not in (12,15,24,25,30) or not 0<duration<=45:raise ValueError("Invalid aspect ratio, FPS or duration")
@@ -127,12 +127,41 @@ def short_animation_prompt(story:str,seconds:int=20,aspect_ratio:str="9:16")->st
  return f"Create a {seconds}s {aspect_ratio} 2D animation from: {story}. Plan 3-6 shots. Use anticipation, readable silhouettes, reaction holds, follow-through, expressive pose swaps, camera emphasis and dialogue-synced captions. Reuse supplied assets."
 class Auth(BaseHTTPMiddleware):
  async def dispatch(self,req,call_next):
-  if req.url.path in ("/","/health"):return await call_next(req)
-  key=os.getenv("MCP_API_KEY","").strip(); token=req.headers.get("authorization","").strip()
-  if not key:return JSONResponse({"error":"Server authentication is not configured"},status_code=503)
-  if not token.lower().startswith("bearer ") or not secrets.compare_digest(token[7:].strip(),key):return JSONResponse({"error":"Unauthorized"},status_code=401)
+  path=req.url.path
+  if path in ("/","/health","/.well-known/oauth-protected-resource"): return await call_next(req)
+  resource=os.getenv("MCP_RESOURCE_URL","https://dilip-2d-animation-mcp.onrender.com").rstrip("/")
+  issuer=os.getenv("MCP_OAUTH_ISSUER","").strip().rstrip("/")
+  audience=os.getenv("MCP_OAUTH_AUDIENCE",resource).strip()
+  scopes=set(os.getenv("MCP_OAUTH_SCOPES","animation:read animation:write").split())
+  token=req.headers.get("authorization","").strip()
+  api_key=os.getenv("MCP_API_KEY","").strip()
+  valid=bool(api_key and token.lower().startswith("bearer ") and secrets.compare_digest(token[7:].strip(),api_key))
+  if not valid and issuer and audience and token.lower().startswith("bearer "):
+   try:
+    from jwt import PyJWKClient
+    jwks_url=os.getenv("MCP_OAUTH_JWKS_URL",issuer+"/.well-known/jwks.json")
+    signing_key=PyJWKClient(jwks_url,cache_jwk_set=True).get_signing_key_from_jwt(token[7:].strip()).key
+    claims=jwt.decode(token[7:].strip(),signing_key,algorithms=["RS256","ES256"],issuer=issuer+"/",audience=audience,options={"require":["exp","iat","iss","aud"]})
+    granted=set(str(claims.get("scope","")).split())
+    if scopes.issubset(granted): valid=True
+   except Exception:
+    valid=False
+  if not valid:
+   if not issuer and not api_key:
+    return JSONResponse({"error":"Configure MCP_API_KEY or OAuth issuer/audience in Render."},status_code=503)
+   metadata=resource+"/.well-known/oauth-protected-resource"
+   challenge=f'Bearer resource_metadata="{metadata}", scope="{ " ".join(sorted(scopes)) }"'
+   return JSONResponse({"error":"Unauthorized. Connect with OAuth or a valid API key."},status_code=401,headers={"WWW-Authenticate":challenge})
   return await call_next(req)
-async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp"})
+async def health(req):return JSONResponse({"status":"ok","service":"dilip-2d-animation-mcp","oauth_configured":bool(os.getenv("MCP_OAUTH_ISSUER") and os.getenv("MCP_OAUTH_AUDIENCE"))})
+async def protected_resource(req):
+ resource=os.getenv("MCP_RESOURCE_URL","https://dilip-2d-animation-mcp.onrender.com").rstrip("/")
+ issuer=os.getenv("MCP_OAUTH_ISSUER","").strip()
+ if not issuer:
+  return JSONResponse({"error":"OAuth provider is not configured. Set MCP_OAUTH_ISSUER and MCP_OAUTH_AUDIENCE."},status_code=503)
+ scopes=os.getenv("MCP_OAUTH_SCOPES","animation:read animation:write").split()
+ return JSONResponse({"resource":resource,"authorization_servers":[issuer],"scopes_supported":scopes,"bearer_methods_supported":["header"],"resource_documentation":"https://github.com/DilipDC/3d-animation"})
+
 async def download(req):
  n=Path(req.path_params["name"]).name
  for d in root().glob("*/renders"):
@@ -140,4 +169,4 @@ async def download(req):
   if f.exists():return FileResponse(f,media_type="video/mp4",filename=n)
  return JSONResponse({"error":"not found"},404)
 def make_http_app():
- return Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())],middleware=[Middleware(Auth)])
+ return Starlette(routes=[Route("/",health,methods=["GET","HEAD"]),Route("/health",health),Route("/.well-known/oauth-protected-resource",protected_resource),Route("/renders/{name:str}",download),Mount("/",app=mcp.streamable_http_app())],middleware=[Middleware(Auth)])
