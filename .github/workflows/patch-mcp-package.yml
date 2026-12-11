@@ -22,7 +22,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Restore clean source archive from safety branch
-        run: git checkout origin/backup/pre-full-repair-2026-12-11 -- 'frame-studio.zip.b64.part*'
+        run: |
+          rm -f frame-studio.zip.b64.part*
+          git checkout origin/backup/pre-full-repair-2026-12-11 -- 'frame-studio.zip.b64.part*'
+          echo "Restored only the protected backup archive chunks"
       - name: Rebuild and patch bundled API package
         run: |
           python - <<'PY'
