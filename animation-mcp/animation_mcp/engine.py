@@ -94,21 +94,43 @@ def _draw_frame(project: dict, t: float, assets: Path) -> Image.Image:
         draw.rounded_rectangle((w*.06,y-12,w*.94,y+boxh),radius=18,fill=(0,0,0))
         for i,line in enumerate(lines): draw.text((w*.08,y+i*int(w*.05)),line,font=f,fill="white")
     for actor in active.get("characters",[]):
+        motion=actor.get("motion",{})
         aid=actor.get("asset_id")
+        x=float(actor.get("x",.5)); y=float(actor.get("y",.72))
+        scale=float(actor.get("scale",1)); rotation=0.0; bounce=0.0
+        keyframes=sorted(motion.get("keyframes",[]),key=lambda key:float(key.get("t",0)))
+        if keyframes:
+            left=keyframes[0]; right=keyframes[-1]
+            for candidate in keyframes:
+                if float(candidate.get("t",0)) <= local: left=candidate
+                if float(candidate.get("t",0)) >= local:
+                    right=candidate
+                    break
+            span=max(.0001,float(right.get("t",0))-float(left.get("t",0)))
+            u=_ease((local-float(left.get("t",0)))/span,right.get("easing","linear"))
+            for field,default in (("x",x),("y",y),("scale",scale),("rotation",0.0)):
+                a=float(left.get(field,default)); b=float(right.get(field,a))
+                value=a+(b-a)*u
+                if field=="x": x=value
+                elif field=="y": y=value
+                elif field=="scale": scale=value
+                elif field=="rotation": rotation=value
+            if left.get("asset_id"): aid=left["asset_id"]
+        else:
+            start=motion.get("start",0); end=motion.get("end",1)
+            u=_ease((local-start)/max(.001,end-start),motion.get("easing","ease_out"))
+            x += float(motion.get("move_x",0))*u
+            y += float(motion.get("move_y",0))*u
+            bounce=math.sin(u*math.pi*2)*float(motion.get("bounce",0))
+            scale=max(.1,scale*(1+math.sin(u*math.pi)*float(motion.get("squash",0))))
         asset=next((a for a in project.get("assets",[]) if a["id"]==aid),None)
         if not asset: continue
         im=_image_asset(asset,assets,(int(w*.48),int(h*.65)))
         if not im: continue
-        start=actor.get("motion",{}).get("start",0); end=actor.get("motion",{}).get("end",1)
-        u=_ease((local-start)/max(.001,end-start),actor.get("motion",{}).get("easing","ease_out"))
-        x=float(actor.get("x",.5))*w; y=float(actor.get("y",.72))*h
-        motion=actor.get("motion",{})
-        x += float(motion.get("move_x",0))*w*u
-        y += float(motion.get("move_y",0))*h*u
-        bounce=math.sin(u*math.pi*2)*float(motion.get("bounce",0))*h
-        scale=max(.1,float(actor.get("scale",1))*(1+math.sin(u*math.pi)*float(motion.get("squash",0))))
+        scale=max(.1,min(3.0,scale))
         im=im.resize((max(1,int(im.width*scale*zoom)),max(1,int(im.height*scale*zoom))),Image.Resampling.LANCZOS)
-        px=int(cx+(x-cx)*zoom+dx-im.width/2); py=int(cy+(y-cy)*zoom+dy-im.height+bounce)
+        if rotation: im=im.rotate(-rotation,resample=Image.Resampling.BICUBIC,expand=True)
+        px=int(cx+(x*w-cx)*zoom+dx-im.width/2); py=int(cy+(y*h-cy)*zoom+dy-im.height+bounce*h)
         frame.paste(im,(px,py),im)
     # Foreground props and hand-drawn speech balloons.
     for prop in active.get("props",[]):
