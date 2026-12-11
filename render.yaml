@@ -1,12 +1,12 @@
 services:
   - type: web
-    name: dilip-frame-studio-api
+    name: dilip-frame-studio-api-v2
     runtime: python
     plan: free
     region: singapore
     buildCommand: >-
       cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip &&
-      python -c "import zipfile; zipfile.ZipFile('frame-studio.zip').extractall('frame-studio')" &&
+      unzip -o frame-studio.zip -d . &&
       pip install -r frame-studio/backend/requirements.txt
     startCommand: uvicorn app.main:app --app-dir frame-studio/backend --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
@@ -14,14 +14,14 @@ services:
       - key: PYTHON_VERSION
         value: 3.12.8
       - key: CORS_ORIGINS
-        value: https://dilip-frame-studio.onrender.com,http://localhost:5173
+        value: https://dilip-frame-studio-v2.onrender.com,http://localhost:5173
   - type: web
     runtime: static
-    name: dilip-frame-studio
+    name: dilip-frame-studio-v2
     region: singapore
     buildCommand: >-
       cat frame-studio.zip.b64.part* | base64 -d > frame-studio.zip &&
-      python -c "import zipfile; zipfile.ZipFile('frame-studio.zip').extractall('frame-studio')" &&
+      unzip -o frame-studio.zip -d . &&
       cd frame-studio/frontend && npm install && npm run build
     staticPublishPath: frame-studio/frontend/dist
     routes:
@@ -30,4 +30,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_BASE
-        value: https://dilip-frame-studio-api.onrender.com
+        value: https://dilip-frame-studio-api-v2.onrender.com
