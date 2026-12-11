@@ -262,7 +262,8 @@ MCP_TOOLS=[
 
 MCP_TOOLS.extend([
  {"name":"frame_studio_pair_editor","description":"Pair the browser editor using its six-digit code. The browser keeps its session token private.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}},
- {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}}
+ {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}},
+ {"name":"frame_studio_editor_results","description":"Read recent execution results reported by the paired browser editor.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}}
 ])
 EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
 
@@ -298,6 +299,11 @@ async def mcp_endpoint(body:MCPEnvelope, x_agent_key:str|None=Header(default=Non
     session["commands"].append({"id":command_id,"action":action,"payload":payload,"created":time.time()})
     if len(session["commands"])>100: session["commands"]=session["commands"][-100:]
     result={"queued":True,"command_id":command_id,"action":action}
+   elif name=="frame_studio_editor_results":
+    session=EDITOR_SESSIONS.get(args.get("pairing_code",""))
+    if not session or not session.get("paired") or session["expires"]<time.time():
+     return {"jsonrpc":"2.0","id":body.id,"error":{"code":-32602,"message":"Pair the browser editor first."}}
+    result={"results":session["results"][-30:]}
    elif name=="frame_studio_list_characters":
     result=list_characters(x_agent_key)
    elif name=="frame_studio_add_character":
