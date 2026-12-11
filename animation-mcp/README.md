@@ -1,38 +1,83 @@
 # Dilip 2D Animation MCP
 
-An open-source deterministic 2D scene renderer. It uses reusable transparent PNG layers, timed scenes, camera movement and FFmpeg rather than per-second generative video APIs or a GPU.
+An open-source deterministic 2D scene renderer. It composes reusable transparent PNG layers, timed scenes and camera movement, then encodes MP4 with FFmpeg. It does not call per-second generative video APIs and does not require a GPU.
 
 ## Capabilities
-- MCP Streamable HTTP endpoint at `/mcp`; local stdio mode.
-- Create/read/update projects and timed scene beats.
-- Register reusable PNG/JPEG/WebP characters, props and backgrounds, with source-pixel crop rectangles.
-- Place characters with eased movement, bounce and squash scaling; add caption/dialogue and comic props.
-- Camera pan, zoom and shake; attach voiceover/music.
-- Preview and final MP4 render (H.264; AAC when audio attached), deterministic content cache.
-- Temporary raw frame data is stored in a temporary directory and automatically removed; generated project/assets/MP4 files live under `ANIMATION_MCP_DATA_DIR` (ephemeral on Render unless a persistent disk/object store is attached).
 
-## Local use
+- Official MCP Python SDK / FastMCP using Streamable HTTP at `/mcp` and local `stdio`.
+- Project CRUD; aspect ratios `9:16`, `1:1`, `16:9`; FPS 1–30; project durations up to 90 seconds.
+- Deterministic script beat segmentation, dialogue/caption scenes and comedy beat prompt.
+- Register reusable PNG/JPEG/WebP character, prop and background images; crop by source-pixel rectangle.
+- Place layered character cards; use per-character keyframes for normalized position, scale, rotation and image-card/pose swaps; ease in/out, squash, bounce and follow-through movement.
+- Speech balloons, sound-effect words, camera pan/zoom/shake.
+- Voiceover or soundtrack attachment (MP3/WAV/M4A/AAC); H.264 MP4 with AAC audio when attached.
+- Preview and final quality presets; render cache fingerprints include project JSON and uploaded asset/audio bytes.
+- `GET /health` for Render readiness and `GET /renders/{filename}` to download a video generated on this live instance.
+
+## Local setup
+
+Install FFmpeg first, then:
+
 ```bash
 cd animation-mcp
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 MCP_TRANSPORT=stdio python -m animation_mcp.server
 ```
-For HTTP: `python -m animation_mcp.server http`, then connect your MCP client to `http://localhost:10000/mcp`.
 
-## Render
-The repo root Render Blueprint adds a separate `dilip-animation-mcp` web service; it does not alter the existing Frame Studio services. Docker installs FFmpeg and Python dependencies. Connect to `https://dilip-animation-mcp.onrender.com/mcp`.
+For local Streamable HTTP mode:
 
-Free instances can sleep and local files may disappear on restart/redeploy. Exported videos are returned as local server paths for the current instance; copy them to external object storage before relying on persistent download links. This service deliberately avoids database/object-store setup and GPU usage by default.
+```bash
+HOST=0.0.0.0 PORT=10000 MCP_PUBLIC_HOST=localhost MCP_TRANSPORT=http python -m animation_mcp.server
+```
 
-## MCP workflow
-1. `create_project(title, prompt, aspect_ratio="9:16", fps=24, duration=20)`.
-2. Read a character image and base64-encode it, then call `register_image_asset`.
-3. Call `add_scene` for each story beat; use `add_character_to_scene` and `add_prop`.
-4. Set camera with `set_scene_camera`; upload audio using `attach_audio`.
-5. Call `render_video(quality="preview")`; refine timing/staging; call `render_video(quality="final")`.
+Connect your MCP client to `http://localhost:10000/mcp`.
 
-Tools return paths, timing and metadata. All inputs are validated; image/audio uploads have size caps.
+## Render deployment
+
+The root `render.yaml` defines a dedicated Docker web service named `dilip-animation-mcp` while retaining the existing Frame Studio API/editor entries. The Dockerfile installs FFmpeg and fonts; Render injects `PORT`, and the server binds to `0.0.0.0`.
+
+Connect MCP clients to:
+
+```text
+https://dilip-animation-mcp.onrender.com/mcp
+```
+
+The health route is `https://dilip-animation-mcp.onrender.com/health`. Video downloads are available at the `download_url` returned by `render_video` or `list_renders`.
+
+**Storage limitation:** Render's free instance filesystem is ephemeral. Download URLs are only valid while the file remains on that instance; restarts, redeploys or instance replacement can remove the MP4 and uploaded assets. For permanent video delivery, configure a persistent disk or external object storage and update the storage adapter. The service intentionally does not create a database or object-storage bill automatically.
+
+## End-to-end MCP workflow
+
+1. Call `create_project(title="Quick comedy", prompt="A hero confidently enters, slips, then pretends it was planned", aspect_ratio="9:16", fps=24, duration=12)`.
+2. Convert each image to base64 and call `register_image_asset(project_id, name, image_base64, asset_type="character")`. Transparent PNGs give the cleanest layered character results.
+3. Use `plan_scenes_from_script(project_id, script, beat_seconds=2.5)` or add individual scenes with `add_scene`.
+4. Place characters with `add_character_to_scene`; use `set_character_keyframes` to animate anticipation, the action, the held reaction and follow-through. A keyframe can set `asset_id` to another registered pose/expression card.
+5. Add captions/SFX with `add_prop`; frame the punchline with `set_scene_camera`.
+6. Optionally call `attach_audio` with base64 audio. Render `quality="preview"`, revise, then render `quality="final"`. Fetch the result from its `download_url`.
+
+Example keyframes JSON:
+
+```json
+[
+  {"t": 0.0, "x": 0.70, "y": 0.78, "scale": 1.0, "rotation": 0},
+  {"t": 0.25, "x": 0.70, "y": 0.82, "scale": 0.92, "rotation": -5, "easing": "ease_in"},
+  {"t": 0.55, "x": 0.43, "y": 0.72, "scale": 1.12, "rotation": 8, "asset_id": "POSE_ASSET_ID", "easing": "ease_out"},
+  {"t": 1.0, "x": 0.43, "y": 0.76, "scale": 1.0, "rotation": 0}
+]
+```
+
+## Tests
+
+```bash
+cd animation-mcp
+pip install -r requirements.txt pytest
+pytest -q
+```
+
+GitHub Actions runs the tests on changes under `animation-mcp/`. The reference editor `manual-studio/` stays optional and is not needed to render a video.
 
 ## License
-MIT (repository license).
+
+MIT (see repository root `LICENSE`).
