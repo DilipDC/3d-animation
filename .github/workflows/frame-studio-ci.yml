@@ -1,4 +1,4 @@
-name: Frame Studio CI
+name: Frame Studio CI # validates the patched API package and MCP protocol
 on:
   push:
     paths:
