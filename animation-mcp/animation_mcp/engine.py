@@ -126,7 +126,16 @@ def render(project_id: str, quality: str="preview") -> dict:
     if quality not in ("preview","final"): raise ValueError("quality must be preview or final")
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg: raise RuntimeError("ffmpeg executable not found")
-    digest=hashlib.sha256(json.dumps(p,sort_keys=True).encode()).hexdigest()[:16]
+    fingerprint=hashlib.sha256(json.dumps(p,sort_keys=True).encode())
+    assets_dir=root()/"assets"/project_id
+    # Include uploaded image/audio bytes, not merely their filenames, in the cache key.
+    for path in sorted(assets_dir.glob("*")):
+        if path.is_file():
+            fingerprint.update(path.name.encode())
+            with path.open("rb") as source:
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    fingerprint.update(chunk)
+    digest=fingerprint.hexdigest()[:20]
     outdir=root()/"renders"; outdir.mkdir(exist_ok=True)
     output=outdir/f"{project_id}-{quality}-{digest}.mp4"
     if output.exists(): return {"project_id":project_id,"output_path":str(output),"cached":True,"duration":p["duration"],"fps":p["fps"],"width":WIDTHS[p["aspect_ratio"]][0],"height":WIDTHS[p["aspect_ratio"]][1]}
