@@ -1,38 +1,38 @@
-# Frame Studio
+# Dilip 2D Animation MCP
 
-A browser-based manual 2D animation workspace focused on hand-drawn frame-by-frame production. The web editor does not expose AI video-generation controls.
+A GPU-free deterministic 2D animation MCP server. Upload transparent character sprites, pose/expression crops, props and backgrounds; an AI assistant controls scenes, keyframes, camera, captions, audio and FFmpeg MP4 rendering.
 
-## Open the editor
+## Deploy
+1. Push this repository to GitHub.
+2. Render: New > Blueprint > choose this repository and `render.yaml`.
+3. Set `MCP_API_KEY` in Render Environment to a long random secret (Blueprint generates one by default).
+4. Connect your MCP client using Streamable HTTP URL `https://YOUR-SERVICE.onrender.com/mcp`, header `Authorization: Bearer YOUR_MCP_API_KEY`.
+5. Health: `/health`; rendered MP4 downloads: `/renders/FILENAME.mp4`.
 
-The deployed frontend is published from `manual-studio/`. Draw directly in the browser, use onion-skin references to align poses, organise frames and layers, add soundtrack audio, set clip transitions, and export project files or video.
+Docker installs FFmpeg. Render free disk is ephemeral and instances can sleep; use a persistent disk or object storage for durable assets. This server is optimized for short clips (45s max, 720p/1280px, up to 30fps), not long renders. No GPU, diffusion API, or manual browser editor required.
 
-## Editor capabilities
+## Local
+Python 3.11+, FFmpeg 6+:
+```sh
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python -m animation_mcp --transport stdio
+```
+HTTP mode: `python -m animation_mcp --transport http` (0.0.0.0:$PORT, /mcp and /health).
 
-- Pen, eraser, line, rectangle, ellipse, text, select and image-import tools.
-- Frame timeline with add, duplicate, delete, frame holds and playback speed.
-- Previous/next onion skin with adjustable opacity.
-- Multi-layer drawing, visibility, opacity and layer management.
-- Canvas presets for widescreen, square and portrait projects.
-- Background colour, grid, zoom, brush size, colour and opacity controls.
-- Undo/redo history, local browser autosave and project recovery.
-- JSON project save/open, PNG frame export and browser WebM export.
-- Clip transitions: cut, fade, dissolve, slide, wipe and zoom.
-- Soundtrack import with waveform display and playback seeking.
-- Responsive interface for desktop and mobile browsers.
+## MCP workflow
+1. `create_project(name,prompt,aspect_ratio="9:16",fps=24,duration=12)`
+2. `upload_asset(project_id,name,asset_type,image_base64,crop_json)` for character/pose/expression/background/prop/layer images. Crop JSON is source-pixel rectangle: `{"left":0,"top":0,"right":500,"bottom":700}`.
+3. `register_character(project_id,name,base_asset_id,variants_json)`; variants JSON maps pose names to uploaded asset IDs.
+4. `register_background(project_id,name,asset_id)`; `create_scene(project_id,name,duration,background_id)`.
+5. `place_character`, `set_character_keyframes`, `set_camera_keyframes`, `add_background_layer`, `add_prop`, `add_caption`, `set_transition`, optional `attach_audio`.
+6. `render_video(project_id,quality="preview"|"final")`, then download returned URL.
 
-## Open-source libraries
+Use your uploaded turnaround sheets as source boards: crop individual poses and expressions into transparent PNGs before registering them. A turnaround sheet is not automatically a rigged character; the engine moves image layers and swaps supplied pose cards. Best results come from clean cutouts, consistent scale/anchors, anticipation, held reactions, follow-through, reaction close-ups and captions timed to dialogue.
 
-- [Konva.js](https://github.com/konvajs/konva) — interactive 2D canvas scene graph.
-- [GSAP](https://github.com/greensock/GSAP) — UI and motion timing utilities.
-- [WaveSurfer.js](https://github.com/katspaugh/wavesurfer.js) — audio waveform display.
-- [FFmpeg](https://github.com/FFmpeg/FFmpeg) — video processing remains part of the backend/tooling stack. Browser export currently uses MediaRecorder WebM; MP4 transcoding is not yet exposed in this editor.
+## Tools, resources and prompt
+Tools cover projects, uploads/crops, characters, backgrounds, scenes, placements, character/camera keyframes, parallax layers, props, captions, transitions, audio and render delivery. Resource `animation://capabilities`; prompt `short_animation_prompt`.
 
-The FastAPI backend remains deployed separately for health/API compatibility. The manual editor works locally in the browser and does not require an AI API key.
-
-## Deployment
-
-Render Blueprint configuration is in `render.yaml`. The static frontend publishes `manual-studio/`; the FastAPI service continues to use the existing backend source package.
-
-## License
-
-MIT.
+## Limits
+MCP bearer auth is enabled when MCP_API_KEY is set; /health remains public. Uploaded files and MP4s are stored under DATA_DIR. Render free containers are ephemeral. Rendering is synchronous and resource-limited. H.264 MP4 with AAC when audio is attached. MIT license.
