@@ -77,9 +77,16 @@ jobs:
           python - <<'PY'
           import sys
           sys.path.insert(0, "frame-studio/backend")
+          import inspect
           from fastapi.testclient import TestClient
           from app.main import app
-          print("MCP routes:", [(r.path, sorted(getattr(r, "methods", []) or [])) for r in app.routes if "mcp" in r.path.lower()])
+          mcp_routes = [r for r in app.routes if "mcp" in r.path.lower()]
+          print("MCP routes:", [(r.path, sorted(getattr(r, "methods", []) or [])) for r in mcp_routes])
+          for route in mcp_routes:
+              try:
+                  print("MCP route implementation:", inspect.getsource(route.endpoint)[:6000])
+              except (OSError, TypeError):
+                  print("MCP route implementation source unavailable")
           payload = {
               "jsonrpc": "2.0",
               "id": 1,
