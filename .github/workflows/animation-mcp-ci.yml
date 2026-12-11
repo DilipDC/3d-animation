@@ -1,0 +1,31 @@
+name: Animation MCP CI
+
+on:
+  push:
+    paths:
+      - "animation-mcp/**"
+      - ".github/workflows/animation-mcp-ci.yml"
+  pull_request:
+    paths:
+      - "animation-mcp/**"
+      - ".github/workflows/animation-mcp-ci.yml"
+
+jobs:
+  animation-mcp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Install Python dependencies
+        run: python -m pip install -r animation-mcp/requirements.txt pytest
+      - name: Compile server and engine
+        run: python -m compileall -q animation-mcp/animation_mcp
+      - name: Run renderer tests
+        working-directory: animation-mcp
+        run: python -m pytest -q tests
