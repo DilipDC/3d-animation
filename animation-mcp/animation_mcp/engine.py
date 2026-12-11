@@ -2,7 +2,7 @@ from __future__ import annotations
 import hashlib, json, math, os, shutil, subprocess
 from pathlib import Path
 from typing import Any
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont
 
 WIDTHS = {"9:16": (720, 1280), "1:1": (960, 960), "16:9": (1280, 720)}
 MAX_DURATION = 90
@@ -141,6 +141,12 @@ def _draw_frame(project: dict, t: float, assets: Path) -> Image.Image:
             box=draw.textbbox((x,y),text,font=f)
             draw.rounded_rectangle((box[0]-14,box[1]-12,box[2]+14,box[3]+12),radius=18,fill=prop.get("color","#fff2b3"),outline="#141820",width=3)
             draw.text((x,y),text,font=f,fill="#141820")
+    transition=active.get("transition","cut")
+    if transition=="fade":
+        td=max(.05,min(float(active.get("transition_duration",.35)),active["duration"]/2))
+        fade_in=max(0.0,min(1.0,local/td))
+        fade_out=max(0.0,min(1.0,(active["duration"]-local)/td))
+        frame=ImageEnhance.Brightness(frame).enhance(min(fade_in,fade_out))
     return frame
 
 def render(project_id: str, quality: str="preview") -> dict:
@@ -171,10 +177,14 @@ def render(project_id: str, quality: str="preview") -> dict:
     if audio:
         ap=(assets/audio).resolve()
         if assets.resolve() not in ap.parents or not ap.exists(): raise ValueError("Audio file not found")
-        cmd += ["-i",str(ap),"-shortest"]
+        audio_start=max(0.0,float(p.get("audio_start",0)))
+        if audio_start: cmd += ["-itsoffset",str(audio_start)]
+        cmd += ["-i",str(ap)]
     else: cmd += ["-an"]
-    cmd += ["-c:v","libx264","-preset","ultrafast" if quality=="preview" else "veryfast","-crf","28" if quality=="preview" else "20","-pix_fmt","yuv420p"]
-    if audio: cmd += ["-c:a","aac","-b:a","128k"]
+    cmd += ["-t",str(p["duration"]),"-c:v","libx264","-preset","ultrafast" if quality=="preview" else "veryfast","-crf","28" if quality=="preview" else "20","-pix_fmt","yuv420p"]
+    if audio:
+        volume=max(0.0,min(2.0,float(p.get("audio_volume",1.0))))
+        cmd += ["-af",f"volume={volume}","-c:a","aac","-b:a","128k"]
     cmd += ["-movflags","+faststart",str(output)]
     process=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
     try:
