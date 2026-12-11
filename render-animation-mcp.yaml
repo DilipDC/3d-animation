@@ -16,3 +16,5 @@ services:
         value: dilip-animation-mcp.onrender.com
       - key: PUBLIC_BASE_URL
         value: https://dilip-animation-mcp.onrender.com
+      - key: MCP_API_KEY
+        generateValue: true
