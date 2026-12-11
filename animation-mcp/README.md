@@ -8,8 +8,8 @@ An open-source deterministic 2D scene renderer. It composes reusable transparent
 - Project CRUD; aspect ratios `9:16`, `1:1`, `16:9`; FPS 1–30; project durations up to 90 seconds.
 - Deterministic script beat segmentation, dialogue/caption scenes and comedy beat prompt.
 - Register reusable PNG/JPEG/WebP character, prop and background images; crop by source-pixel rectangle.
-- Place layered character cards; use per-character keyframes for normalized position, scale, rotation and image-card/pose swaps; ease in/out, squash, bounce and follow-through movement.
-- Speech balloons, sound-effect words, camera pan/zoom/shake, timed scene fades.
+- Place layered character cards and foreground image props; set scene backgrounds; use per-character keyframes for normalized position, scale, rotation and image-card/pose swaps; ease in/out, squash, bounce and follow-through movement.
+- Static or keyframed camera pan/zoom/shake, speech balloons, sound-effect words and timed scene fades.
 - Voiceover or soundtrack attachment (MP3/WAV/M4A/AAC) with configurable start offset and gain; H.264 MP4 with AAC audio when attached.
 - Preview and final quality presets; render cache fingerprints include project JSON and uploaded asset/audio bytes.
 - `GET /health` for Render readiness and `GET /renders/{filename}` to download a video generated on this live instance.
@@ -54,7 +54,7 @@ The health route is `https://dilip-animation-mcp.onrender.com/health`. Render ge
 2. Convert each image to base64 and call `register_image_asset(project_id, name, image_base64, asset_type="character")`. Transparent PNGs give the cleanest layered character results.
 3. Use `plan_scenes_from_script(project_id, script, beat_seconds=2.5)` or add individual scenes with `add_scene`.
 4. Place characters with `add_character_to_scene`; use `set_character_keyframes` to animate anticipation, the action, the held reaction and follow-through. A keyframe can set `asset_id` to another registered pose/expression card.
-5. Add captions/SFX with `add_prop`; frame the punchline with `set_scene_camera`; set `set_scene_transition(..., transition="fade", duration=0.35)` for a timed fade.
+5. Add image props with `add_image_prop`, background art with `set_scene_background`, and captions/SFX with `add_prop`. Use `set_camera_keyframes` for a moving camera and `set_scene_transition(..., transition="fade", duration=0.35)` for a timed fade.
 6. Optionally call `attach_audio(..., start_seconds=1.2, volume=0.85)` with base64 audio to align the soundtrack/voiceover start and gain. Render `quality="preview"`, revise, then render `quality="final"`. Fetch the result from its `download_url`.
 
 Example keyframes JSON:
