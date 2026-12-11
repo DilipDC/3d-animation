@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 import app as api
+import oauth_auth as oauth
 
 
 @pytest.fixture()
@@ -11,11 +12,16 @@ def client(monkeypatch):
     api.custom_characters.clear()
     api.admin_characters.clear()
     api.errors.clear()
+    oauth.access_tokens.clear()
+    oauth.refresh_tokens.clear()
+    oauth.codes.clear()
+    oauth.clients.clear()
+    oauth.access_tokens["test-oauth-token"] = {"client_id": "test-client", "resource": oauth.RESOURCE, "scope": "frame_studio", "expires": 4_000_000_000}
     return TestClient(api.app)
 
 
 def auth():
-    return {"X-Agent-Key": "test-agent-key"}
+    return {"Authorization": "Bearer test-oauth-token"}
 
 
 def test_root_head_and_health(client):
@@ -98,9 +104,10 @@ def mcp(payload, headers=None):
     return payload
 
 
-def test_mcp_initialize_and_tool_catalog_require_auth(client):
+def test_mcp_initialize_and_tool_catalog_require_oauth(client):
     init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}
     assert client.post("/mcp", json=init).status_code == 401
+    assert client.post("/mcp", json=init, headers={"X-Agent-Key": "test-agent-key"}).status_code == 401
     response = client.post("/mcp", json=init, headers=auth())
     assert response.status_code == 200
     assert response.json()["result"]["protocolVersion"] == "2025-03-26"
