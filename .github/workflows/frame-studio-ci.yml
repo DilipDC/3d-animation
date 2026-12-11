@@ -75,7 +75,9 @@ jobs:
       - name: Inspect MCP transport handshake on the deployed API source
         run: |
           python - <<'PY'
+          import os
           import sys
+          os.environ["AGENT_API_TOKEN"] = "ci-test-token"
           sys.path.insert(0, "frame-studio/backend")
           import inspect
           from fastapi.testclient import TestClient
@@ -100,14 +102,18 @@ jobs:
               }
           }
           with TestClient(app) as client:
-              response = client.post(
-                  "/api/mcp",
-                  json=payload,
-                  headers={"Accept": "application/json, text/event-stream"}
-              )
-              print("MCP initialize HTTP status:", response.status_code)
-              print("MCP initialize content-type:", response.headers.get("content-type"))
-              print("MCP initialize response:", response.text[:2000])
+              denied = client.post("/api/mcp", json=payload)
+              assert denied.status_code == 401, denied.text
+              headers = {"Accept": "application/json, text/event-stream", "X-Agent-Token": "ci-test-token"}
+              response = client.post("/api/mcp", json=payload, headers=headers)
+              assert response.status_code == 200, response.text
+              assert response.json()["result"]["protocolVersion"] == "2025-03-26"
+              print("MCP initialize handshake: PASS")
+              initialized = client.post("/api/mcp", json={"jsonrpc":"2.0","method":"notifications/initialized"}, headers=headers)
+              assert initialized.status_code == 202, initialized.text
+              listed = client.post("/api/mcp", json={"jsonrpc":"2.0","id":2,"method":"tools/list"}, headers=headers)
+              assert listed.status_code == 200 and listed.json()["result"]["tools"], listed.text
+              print("MCP tools/list: PASS; tools:", [tool["name"] for tool in listed.json()["result"]["tools"]])
           PY
       - name: Install and test AI control API
         run: |
