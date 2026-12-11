@@ -1,14 +1,14 @@
 from __future__ import annotations
 import os, time, uuid, math, logging
 from typing import Any, Literal
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 logging.basicConfig(level=logging.INFO)
 log=logging.getLogger("frame-studio-ai")
-APP_VERSION="1.0.0"
+APP_VERSION="1.1.0"
 API_KEY=os.getenv("FRAME_STUDIO_AGENT_KEY","")
 ADMIN_KEY=os.getenv("FRAME_STUDIO_ADMIN_KEY","")
 ORIGINS=[x.strip() for x in os.getenv("CORS_ORIGINS","https://dilip-frame-studio-manual.onrender.com").split(",") if x.strip()]
@@ -38,14 +38,14 @@ EXPRESSIONS={"neutral","happy","laugh","sad","angry","surprised","worried","blin
 PARTS={"head","face","expression","neck","torso","pelvis","upper_arm_l","forearm_l","hand_l","upper_arm_r","forearm_r","hand_r","thigh_l","lower_leg_l","foot_l","thigh_r","lower_leg_r","foot_r"}
 
 class CharacterIn(BaseModel):
- model_config=ConfigDict(extra="forbid")
+ model_config=ConfigDict(extra="forbid",allow_inf_nan=False)
  name:str=Field(min_length=1,max_length=80)
- asset_url:str|None=None
- asset_data:str|None=None
- parts:list[dict[str,Any]]=Field(default_factory=list)
+ asset_url:str|None=Field(default=None,max_length=2048)
+ asset_data:str|None=Field(default=None,max_length=12_000_000)
+ parts:list[dict[str,Any]]=Field(default_factory=list,max_length=100)
  metadata:dict[str,Any]=Field(default_factory=dict)
 class MotionIn(BaseModel):
- model_config=ConfigDict(extra="forbid")
+ model_config=ConfigDict(extra="forbid",allow_inf_nan=False)
  motion:Literal["idle","walk","run","jump","dance","wave","talk","blink","shake","nod","turn","custom"]
  duration_ms:int=Field(default=1000,ge=100,le=120000)
  intensity:float=Field(default=1,ge=0,le=2)
@@ -53,8 +53,22 @@ class MotionIn(BaseModel):
  loop:bool=False
  expression:str|None=None
  part_transforms:dict[str,dict[str,float]]=Field(default_factory=dict)
+ @field_validator("expression")
+ @classmethod
+ def valid_expression(cls,value):
+  if value is not None and value not in EXPRESSIONS: raise ValueError("Unsupported facial expression")
+  return value
+ @field_validator("part_transforms")
+ @classmethod
+ def valid_part_transforms(cls,value):
+  allowed={"x","y","rotation","scale_x","scale_y"}
+  for part,transform in value.items():
+   if part not in PARTS: raise ValueError(f"Unknown body part: {part}")
+   if not transform or set(transform)-allowed: raise ValueError(f"Invalid transform fields for {part}")
+   if any(not math.isfinite(number) for number in transform.values()): raise ValueError(f"Non-finite transform value for {part}")
+  return value
 class AgentCommand(BaseModel):
- model_config=ConfigDict(extra="forbid")
+ model_config=ConfigDict(extra="forbid",allow_inf_nan=False)
  action:Literal["list_characters","add_character","remove_character","animate_character","set_expression","transform_part","diagnose"]
  character_id:str|None=None
  character:CharacterIn|None=None
@@ -63,12 +77,12 @@ class AgentCommand(BaseModel):
  part:str|None=None
  transform:dict[str,float]|None=None
 class AdminCharacter(BaseModel):
- model_config=ConfigDict(extra="forbid")
- id:str|None=None
+ model_config=ConfigDict(extra="forbid",allow_inf_nan=False)
+ id:str|None=Field(default=None,max_length=100)
  name:str=Field(min_length=1,max_length=80)
- asset_url:str|None=None
- asset_data:str|None=None
- parts:list[dict[str,Any]]=Field(default_factory=list)
+ asset_url:str|None=Field(default=None,max_length=2048)
+ asset_data:str|None=Field(default=None,max_length=12_000_000)
+ parts:list[dict[str,Any]]=Field(default_factory=list,max_length=100)
  metadata:dict[str,Any]=Field(default_factory=dict)
 
 def require_agent(key:str|None):
@@ -105,21 +119,30 @@ def motion_plan(req:MotionIn):
 
 @app.middleware("http")
 async def diagnostics(request:Request,call_next):
- start=time.time()
+ request_id=str(uuid.uuid4())
+ request.state.request_id=request_id
  try:
+  length=request.headers.get("content-length")
+  if length and int(length)>16*1024*1024:
+   return JSONResponse(status_code=413,content={"error":{"code":"REQUEST_TOO_LARGE","message":"Request body exceeds the 16 MB limit.","request_id":request_id}})
   response=await call_next(request)
   if response.status_code>=400:
-   errors.append({"time":time.time(),"path":request.url.path,"method":request.method,"status":response.status_code})
+   errors.append({"time":time.time(),"path":request.url.path,"method":request.method,"status":response.status_code,"request_id":request_id})
    del errors[:-100]
   response.headers["X-Frame-Studio-API"]=APP_VERSION
+  response.headers["X-Request-ID"]=request_id
   return response
  except Exception as exc:
-  log.exception("Unhandled API error")
-  errors.append({"time":time.time(),"path":request.url.path,"method":request.method,"status":500,"type":type(exc).__name__})
+  log.exception("Unhandled API error request_id=%s",request_id)
+  errors.append({"time":time.time(),"path":request.url.path,"method":request.method,"status":500,"type":type(exc).__name__,"request_id":request_id})
   del errors[:-100]
-  return JSONResponse(status_code=500,content={"error":{"code":"INTERNAL_ERROR","message":"The AI control service encountered an unexpected error.","request_id":str(uuid.uuid4()),"suggestion":"Retry once. If it continues, share the request ID with support."}})
+  return JSONResponse(status_code=500,headers={"X-Frame-Studio-API":APP_VERSION,"X-Request-ID":request_id},content={"error":{"code":"INTERNAL_ERROR","message":"The AI control service encountered an unexpected error.","request_id":request_id,"suggestion":"Retry once. If it continues, share the request ID with support."}})
 @app.get("/")
 def root(): return {"service":"Frame Studio AI Control API","version":APP_VERSION,"docs":"/docs","health":"/health"}
+@app.head("/")
+def root_head(): return Response(status_code=200,headers={"X-Frame-Studio-API":APP_VERSION})
+@app.get("/ready")
+def ready(): return {"ready":True,"version":APP_VERSION}
 @app.get("/health")
 def health(): return {"status":"ok","version":APP_VERSION,"agent_auth_configured":bool(API_KEY),"admin_auth_configured":bool(ADMIN_KEY),"storage":"ephemeral-memory","features":["character-registry","protected-built-ins","agent-commands","rig-keyframes","expressions","diagnostics"]}
 @app.get("/v1/capabilities")
@@ -207,4 +230,4 @@ def diagnostics_report():
 @app.exception_handler(HTTPException)
 async def http_error_handler(request:Request,exc:HTTPException):
  detail=exc.detail if isinstance(exc.detail,dict) else {"message":str(exc.detail)}
- return JSONResponse(status_code=exc.status_code,content={"error":{"code":detail.get("code","REQUEST_ERROR"),**detail,"path":request.url.path}})
+ return JSONResponse(status_code=exc.status_code,headers={"X-Request-ID":getattr(request.state,"request_id","")},content={"error":{"code":detail.get("code","REQUEST_ERROR"),**detail,"path":request.url.path,"request_id":getattr(request.state,"request_id",None)}})
