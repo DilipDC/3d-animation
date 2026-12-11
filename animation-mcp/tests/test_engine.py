@@ -42,3 +42,15 @@ def test_asset_bytes_invalidate_render_cache(tmp_path, monkeypatch):
     third=render("cached","preview")
     assert third["cached"] is False
     assert third["output_path"] != first["output_path"]
+
+def test_scene_fade_renders_black_at_scene_edges(tmp_path, monkeypatch):
+    from animation_mcp.engine import _draw_frame
+    monkeypatch.setenv("ANIMATION_MCP_DATA_DIR", str(tmp_path))
+    p={"id":"fade","aspect_ratio":"9:16","fps":6,"duration":1,"background":"#ffffff",
+       "scenes":[{"id":"one","start":0,"duration":1,"caption":"","characters":[],"props":[],"camera":{},
+                  "transition":"fade","transition_duration":0.2}],"assets":[]}
+    assets=tmp_path/"assets"/"fade"; assets.mkdir(parents=True)
+    start=_draw_frame(p,0.0,assets)
+    middle=_draw_frame(p,0.5,assets)
+    assert start.getpixel((10,10)) == (0,0,0)
+    assert middle.getpixel((10,10)) == (255,255,255)
