@@ -41,3 +41,13 @@ The included character registry and diagnostics are in-memory and reset on servi
 
 ## AI model
 No LLM provider is bundled or called. Connect a chosen AI model/agent to these MCP tools. This keeps model-provider credentials outside the editor and avoids claiming an AI model is configured when it is not.
+
+
+## Live browser editor bridge
+Open the editor and choose AI Link, then Start secure pairing. Enter the six-digit code in your authenticated MCP client using frame_studio_pair_editor. The browser privately receives a random session token; the MCP client never receives that token.
+
+Use frame_studio_editor_command with the same pairing code. The browser polls the relay and applies allow-listed operations to the active project. Read outcomes with frame_studio_editor_results.
+
+Supported browser actions: inspect status, add or duplicate a frame, set background/project name/FPS/transition/hold, add text, draw a stroke, insert an image data URL, export WebM, and export project JSON. The pairing code expires after five minutes. The browser must remain open for commands and video export. WebM export downloads in the browser; the API does not store or host the rendered video.
+
+The bridge does not expose arbitrary JavaScript execution, filesystem access, browser cookies, service environment variables, or third-party plugin credentials. Relay queues and results are in-memory and are lost on service restart.
