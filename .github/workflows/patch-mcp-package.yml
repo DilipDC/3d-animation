@@ -33,6 +33,11 @@ jobs:
           if not chunks:
               raise SystemExit("No original archive chunks found")
           encoded = "".join(p.read_text(encoding="ascii").strip() for p in chunks)
+          for p in chunks:
+              value = p.read_text(encoding="ascii").strip()
+              if "=" in value:
+                  print(f"Base64 padding found in {p.name} at offset {value.index('=')}; chunk length={len(value)}")
+          print("Chunk order:", [(p.name, p.stat().st_size) for p in chunks])
           archive = base64.b64decode(encoded, validate=True)
           Path("/tmp/frame-studio.zip").write_bytes(archive)
           with zipfile.ZipFile("/tmp/frame-studio.zip") as z:
