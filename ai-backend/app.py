@@ -14,7 +14,7 @@ ADMIN_KEY=os.getenv("FRAME_STUDIO_ADMIN_KEY","")
 ORIGINS=[x.strip() for x in os.getenv("CORS_ORIGINS","https://dilip-frame-studio-manual.onrender.com").split(",") if x.strip()]
 
 app=FastAPI(title="Frame Studio AI Control API",version=APP_VERSION,description="Model-neutral tools for character libraries, 2D rig motion, expressions, animation planning and diagnostics. This API does not alter editor UI or canvas design.")
-app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE","OPTIONS"],allow_headers=["Content-Type","Authorization","X-Agent-Key","X-Admin-Key"])
+app.add_middleware(CORSMiddleware,allow_origins=ORIGINS,allow_credentials=False,allow_methods=["GET","POST","PATCH","DELETE","OPTIONS"],allow_headers=["Content-Type","Authorization","X-Agent-Key","X-Admin-Key","X-Editor-Session"])
 
 # The starter cast is immutable to ordinary users. Replace or extend this registry
 # through the privileged admin route; custom user characters remain separate.
@@ -249,11 +249,7 @@ class MCPEnvelope(BaseModel):
  method:str
  params:dict[str,Any]=Field(default_factory=dict)
 
-MCP_TOOLS.extend([
- {"name":"frame_studio_pair_editor","description":"Pair the browser editor using its six-digit code. The browser keeps its session token private.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}},
- {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}}
-])
-EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
+
 MCP_TOOLS=[
  {"name":"frame_studio_list_characters","description":"List built-in and user characters in Frame Studio.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}},
  {"name":"frame_studio_add_character","description":"Add a user character to Frame Studio. Supply a name and optional asset URL/data and rig parts.","inputSchema":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":80},"asset_url":{"type":"string"},"asset_data":{"type":"string"},"parts":{"type":"array","items":{"type":"object"}},"metadata":{"type":"object"}},"required":["name"],"additionalProperties":False}},
@@ -263,6 +259,12 @@ MCP_TOOLS=[
  {"name":"frame_studio_transform_part","description":"Return a validated transform for a named rig body part.","inputSchema":{"type":"object","properties":{"character_id":{"type":"string"},"part":{"type":"string","enum":sorted(PARTS)},"transform":{"type":"object","properties":{"x":{"type":"number"},"y":{"type":"number"},"rotation":{"type":"number"},"scale_x":{"type":"number"},"scale_y":{"type":"number"}},"minProperties":1,"additionalProperties":False}},"required":["character_id","part","transform"],"additionalProperties":False}},
  {"name":"frame_studio_diagnostics","description":"Read recent API errors and service configuration checks.","inputSchema":{"type":"object","properties":{},"additionalProperties":False}}
 ]
+
+MCP_TOOLS.extend([
+ {"name":"frame_studio_pair_editor","description":"Pair the browser editor using its six-digit code. The browser keeps its session token private.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"}},"required":["pairing_code"],"additionalProperties":False}},
+ {"name":"frame_studio_editor_command","description":"Send a live operation to the paired browser editor. Allowed actions: status, add_frame, duplicate_frame, set_background, set_project_name, set_fps, set_transition, set_hold, add_text, draw_stroke, insert_image, export_video, export_project.","inputSchema":{"type":"object","properties":{"pairing_code":{"type":"string","pattern":"^[0-9]{6}$"},"action":{"type":"string","enum":["status","add_frame","duplicate_frame","set_background","set_project_name","set_fps","set_transition","set_hold","add_text","draw_stroke","insert_image","export_video","export_project"]},"payload":{"type":"object"}},"required":["pairing_code","action"],"additionalProperties":False}}
+])
+EDITOR_SESSIONS:dict[str,dict[str,Any]]={}
 
 @app.post("/mcp")
 async def mcp_endpoint(body:MCPEnvelope, x_agent_key:str|None=Header(default=None,alias="X-Agent-Key")):
